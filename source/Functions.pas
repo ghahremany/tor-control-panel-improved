@@ -1550,6 +1550,8 @@ begin
     Bytes := Bytes / 1024;
     inc(i);
   end;
+  if i > High(Prefixes) then
+    i := High(Prefixes);
   Result := FloatToStrF(Bytes, ffFixed, 4, 1) + ' ' + Prefixes[i];
 end;
 
@@ -1617,7 +1619,7 @@ begin
   for i := 1 to Length(Value) do
   begin
     c := Value[i];
-    Result := Result + IntToHex(Integer(c), 2); ;
+    Result := Result + IntToHex(Ord(c) and $FF, 2);
   end;
 end;
 
@@ -1686,8 +1688,11 @@ begin
     try
       Reset(F);
       FSize := FileSize(F);
-      SetLength(Buf, FSize);
-      BlockRead(F, Buf[0], FSize);
+      if FSize > 0 then
+      begin
+        SetLength(Buf, FSize);
+        BlockRead(F, Buf[0], FSize);
+      end;
     finally
       Closefile(F);
     end;
@@ -1784,6 +1789,7 @@ begin
   CreationFlags := CREATE_SUSPENDED;
   ErrorMode := SetErrorMode(SEM_FAILCRITICALERRORS);
   SetErrorMode(ErrorMode or SEM_FAILCRITICALERRORS);
+  FillChar(PI, SizeOf(PI), 0);
   if CreateProcess(nil, PWideChar(CmdLine), nil, nil, True, CreationFlags, nil, nil, SI, PI) then
   begin
     if JobHandle <> 0 then
@@ -1793,11 +1799,16 @@ begin
       Result.hStdOutput := hStdOutRead;
     Result.hProcess := PI.hProcess;
     Result.ProcessID := PI.dwProcessId;
+    CloseHandle(PI.hThread);
+  end
+  else
+  begin
+    if pfReadStdOut in Flags then
+      CloseHandle(hStdOutRead);
   end;
   SetErrorMode(0);
   if pfReadStdOut in Flags then
     CloseHandle(hStdOutWrite);
-  CloseHandle(PI.hThread);
 end;
 
 function RandomString(StrLen: Integer): string;
@@ -1912,7 +1923,7 @@ begin
   try
     if FindFirst(ExpandFileName(FileMask), faAnyFile, SearchRec) = 0 then
     repeat
-      if (SearchRec.Name[1] <> '.') and (SearchRec.Attr and faDirectory <> faDirectory) then
+      if (SearchRec.Name <> '') and (SearchRec.Name[1] <> '.') and (SearchRec.Attr and faDirectory <> faDirectory) then
       begin
         if (TimeOffset = 0) or (CurrentDate >= DateTimeToUnix(SearchRec.TimeStamp) + TimeOffset) then
           DeleteFile(ExtractFilePath(FileMask) + SearchRec.Name);
@@ -2047,7 +2058,7 @@ end;
 
 procedure SetSettings(const Section: string; MenuControl: TMenuItem; ini: TMemIniFile);
 begin
-  ini.WriteBool(Section, StringReplace(MenuControl.Name, 'cb', '', [rfIgnoreCase]), MenuControl.Checked);
+  ini.WriteBool(Section, StringReplace(MenuControl.Name, 'mi', '', [rfIgnoreCase]), MenuControl.Checked);
 end;
 
 procedure SetSettings(const Section, Ident, Value: string; ini: TMemIniFile; SaveTor: Boolean = False);
@@ -3209,7 +3220,8 @@ procedure CheckFileEncoding(const FileName, BackupFile: string);
 var
   AStream: TFileStream;
   Options: TStringList;
-  Hdr: string;
+  BOM: array[0..2] of Byte;
+  HasBOM: Boolean;
 begin
   if not FileExists(FileName) then
   begin
@@ -3221,20 +3233,17 @@ begin
       Flush(FileName);
     end;
   end;
-  Hdr := '';
+  HasBOM := False;
   AStream := TFileStream.Create(FileName, fmOpenRead);
   try
-    AStream.Seek(0,soFromBeginning);
-    SetLength(Hdr, 2);
-    if AStream.Size > 2 then
-    begin
-      AStream.ReadBuffer(Hdr[1], 3);
-      if (StrToHex(Hdr) = 'BBEFBF') and (AStream.Size <> 3) then
-        Exit;
-    end;
+    AStream.Seek(0, soFromBeginning);
+    HasBOM := (AStream.Size > 3) and (AStream.Read(BOM, 3) = 3) and
+      (BOM[0] = $EF) and (BOM[1] = $BB) and (BOM[2] = $BF);
   finally
     AStream.Free;
   end;
+  if HasBOM then
+    Exit;
   Options := TStringList.Create;
   try
     Options.LoadFromFile(FileName);
@@ -3660,9 +3669,8 @@ begin
         SetLength(Result, Pred(Search));
     Result := RemoveBrackets(Result, btSquare);
   end;
-  Search := Pos('.$', Result);
-  if Search > 0 then
-    SetLength(Result, Pred(Search));
+  if (Result <> '') and (Result[Length(Result)] = '.') then
+    SetLength(Result, Length(Result) - 1);
 end;
 
 function GetAddressFromSocket(const SocketStr: string; UseFormatHost: Boolean = False): string;
@@ -3801,6 +3809,8 @@ function ValidHash(const HashStr: string; HashLength: Integer): Boolean;
 var
   i: Integer;
 begin
+  if Length(HashStr) < HashLength then
+    Exit(False);
   for i := 1 to HashLength do
   begin
     case HashStr[i] of
@@ -3867,7 +3877,7 @@ var
   Octets: array[0..3] of Byte;
   CurrentValue: Integer;
 begin
-  if IpStr = '' then
+  if (IpStr = '') or (Mask > 32) or not IsIPv4(IpStr) then
     Exit('');
 
   OctetIdx := 0;
@@ -3914,7 +3924,6 @@ begin
       Octets[3] := Octets[3] and (256 - (1 shl (32 - Mask)));
     end;
   end;
-  SetLength(Result, 15 + Length(IntToStr(Mask)));
   Result := IntToStr(Octets[0]) + '.' + IntToStr(Octets[1]) + '.' +
             IntToStr(Octets[2]) + '.' + IntToStr(Octets[3]) + '/' + IntToStr(Mask);
 end;
@@ -4443,10 +4452,10 @@ begin
     begin
       Target.TargetType := ttExit;
       Target.Hash := Copy(TargetStr, ExitIndex - 40, 40);
-      if Pos('.$', TargetStr) = 0 then
+      if (ExitIndex > 41) and (TargetStr[ExitIndex - 41] = '.') then
         Target.Hostname := Copy(TargetStr, 1, ExitIndex - 42)
       else
-        Target.Hostname := Copy(TargetStr, 1, ExitIndex - 43);
+        Target.Hostname := Copy(TargetStr, 1, ExitIndex - 41);
     end
     else
     begin
@@ -4876,6 +4885,7 @@ var
   DosHeader: IMAGE_DOS_HEADER;
   PeHeader: IMAGE_FILE_HEADER;
   OptHeader: IMAGE_OPTIONAL_HEADER;
+  FileSize: Int64;
 begin
   Data.Bits := 0;
   Data.CheckSum := 0;
@@ -4884,8 +4894,14 @@ begin
   Data.IsDLL := False;
   fs := TFilestream.Create(FileName, fmOpenread or fmShareDenyNone);
   try
+    FileSize := fs.Size;
+    if FileSize < SizeOf(DosHeader) then
+      Exit;
     fs.Read(DosHeader, SizeOf(DosHeader));
     if DosHeader.e_magic <> IMAGE_DOS_SIGNATURE then
+      Exit;
+    if (DosHeader._lfanew < 0) or
+       (FileSize < Int64(DosHeader._lfanew) + SizeOf(NtSignature) + SizeOf(PeHeader)) then
       Exit;
     fs.Seek(DosHeader._lfanew, soFromBeginning);
     fs.Read(NtSignature, SizeOf(NtSignature));
@@ -4895,6 +4911,8 @@ begin
     Data.IsDLL := PeHeader.Characteristics and IMAGE_FILE_DLL <> 0;
     if PeHeader.SizeOfOptionalHeader > 0 then
     begin
+      if FileSize < fs.Position + SizeOf(OptHeader) then
+        Exit;
       fs.Read(OptHeader, SizeOf(OptHeader));
       Data.CheckSum := OptHeader.CheckSum;
       Data.MajorOSVersion := OptHeader.MajorOperatingSystemVersion;

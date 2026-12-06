@@ -236,6 +236,7 @@ type
     miOpenFileLog: TMenuItem;
     miDelimiter6: TMenuItem;
     miChangeCircuit: TMenuItem;
+    miLockCircuit: TMenuItem;
     mnChangeCircuit: TPopupMenu;
     miDelimiter5: TMenuItem;
     mnFilter: TPopupMenu;
@@ -1268,6 +1269,7 @@ type
     procedure UpdateTrayIcon;
     procedure UpdateConnectProgress(Value: Integer);
     procedure UpdateConnectControls;
+    procedure UpdateLockCircuitControls;
     procedure SetSortMenuData(aSg: TStringGrid);
     procedure SetCustomFilterStyle(CustomFilterID: Integer);
     procedure ResetGuards(GuardType: TGuardType);
@@ -1380,6 +1382,7 @@ type
     procedure MetricsInfo(Sender: TObject);
     procedure miAutoClearClick(Sender: TObject);
     procedure miChangeCircuitClick(Sender: TObject);
+    procedure miLockCircuitClick(Sender: TObject);
     procedure miClearDNSCacheClick(Sender: TObject);
     procedure miExitClick(Sender: TObject);
     procedure miHsDeleteClick(Sender: TObject);
@@ -1759,7 +1762,7 @@ var
   OptionsLocked, OptionsChanged, ShowNodesChanged, Connected, AlreadyStarted, SearchFirst, StopScan, LogHasSel: Boolean;
   ConsensusUpdated, FilterUpdated, RoutersUpdated, ExcludeUpdated, OpenDNSUpdated, LanguageUpdated,
   ReachableAddressesUpdated, BridgesUpdated, BridgesRecalculate, BridgesFileUpdated, BridgesFileNeedSave, BridgesFileIsCompat: Boolean;
-  SelectExitCircuit, TotalsNeedSave: Boolean;
+  SelectExitCircuit, TotalsNeedSave, LockCircuit: Boolean;
   SupportVanguardsLite, SupportBridgesTesting, SupportConflux, SupportCircuitPadding: Boolean;
   FallbackDirsRecalculate, FallbackDirsUpdated, ServerTransportOptionsUpdated: Boolean;
   Scale: Real;
@@ -3701,7 +3704,8 @@ begin
                   Tcp.btnChangeCircuit.Enabled := True;
                   Tcp.miChangeCircuit.Enabled := True;
                   Tcp.tmUpdateIp.Interval := Tcp.udMaxCircuitDirtiness.Position * 1000;
-                  Tcp.tmUpdateIp.Enabled := True;
+                  if not LockCircuit then
+                    Tcp.tmUpdateIp.Enabled := True;
                   if Tcp.miSelectExitCircuitWhenItChanges.Checked then
                     SelectExitCircuit := True;
                   Tcp.UpdateTrayHint;
@@ -6127,6 +6131,7 @@ begin
   miSwitchTor.Caption := btnSwitchTor.Caption;
   miSwitchTor.ImageIndex := ConnectState;
   UpdateTrayIcon;
+  UpdateLockCircuitControls;
 end;
 
 procedure TTcp.StopTor(SkipMessages: Boolean = False);
@@ -8591,6 +8596,7 @@ begin
     GetSettings('Circuits', miHideCircuitsWithoutStreams, ini, False);
     GetSettings('Circuits', miAlwaysShowExitCircuit, ini);
     GetSettings('Circuits', miSelectExitCircuitWhenItChanges, ini);
+    LockCircuit := GetSettings('Circuits', 'LockCircuit', False, ini);
     GetSettings('Circuits', miShowCircuitsTraffic, ini);
     GetSettings('Circuits', miShowStreamsTraffic, ini);
     GetSettings('Circuits', miShowStreamsInfo, ini);
@@ -10119,6 +10125,7 @@ begin
 
     SetSettings('Filter', cbxFilterMode, ini);
     SetSettings('Filter', miReplaceDisabledFavoritesWithCountries, ini);
+    SetSettings('Circuits', 'LockCircuit', LockCircuit, ini);
 
     SetSettings('Status', 'TotalDL', TotalDL, ini);
     SetSettings('Status', 'TotalUL', TotalUL, ini);
@@ -17595,6 +17602,12 @@ end;
 
 procedure TTcp.ChangeCircuit(DirectClick: Boolean = True);
 begin
+  if LockCircuit then
+  begin
+    if DirectClick then
+      ShowBalloon(TransStr('709'));
+    Exit;
+  end;
   if CheckSplitButton(btnChangeCircuit, DirectClick) then
     Exit;
   if (UsedProxyType <> ptNone) and (ConnectState = 2) and (Circuit <> '') then
@@ -17652,6 +17665,33 @@ end;
 procedure TTcp.miChangeCircuitClick(Sender: TObject);
 begin
   ChangeCircuit(False)
+end;
+
+procedure TTcp.miLockCircuitClick(Sender: TObject);
+begin
+  LockCircuit := not LockCircuit;
+  SetConfigBoolean('Circuits', 'LockCircuit', LockCircuit);
+  UpdateLockCircuitControls;
+  UpdateTrayHint;
+  if LockCircuit then
+    ShowBalloon(TransStr('709'));
+end;
+
+procedure TTcp.UpdateLockCircuitControls;
+begin
+  if not Assigned(miLockCircuit) then
+    Exit;
+  miLockCircuit.Checked := LockCircuit;
+  if LockCircuit then
+  begin
+    tmUpdateIp.Enabled := False;
+    miChangeCircuit.Enabled := False;
+  end
+  else if ConnectState = 2 then
+  begin
+    btnChangeCircuit.Enabled := True;
+    miChangeCircuit.Enabled := True;
+  end;
 end;
 
 procedure TTcp.SelectCheckIpProxy(Sender: TObject);
@@ -19968,6 +20008,11 @@ begin
   lbFavoritesBridges.HelpKeyword := IntToStr(BRIDGES_ID);
   lbFavoritesFallbackDirs.HelpKeyword := IntToStr(FALLBACK_DIR_ID);
 
+  miLockCircuit := TMenuItem.Create(Self);
+  miLockCircuit.AutoCheck := True;
+  miLockCircuit.OnClick := miLockCircuitClick;
+  mnChangeCircuit.Items.Add(miLockCircuit);
+
   CheckFileEncoding(UserConfigFile, UserBackupFile);
   GetTorVersion(True);
 end;
@@ -20367,6 +20412,8 @@ begin
   begin
     DataStr := TransStr('609') + COLONSPACE + TransStr('226') + BR;
   end;
+  if LockCircuit then
+    DataStr := TransStr('709') + BR + DataStr;
   tiTray.Hint := Format(TransStr('106'), [DataStr, Tcp.lbUserDir.Caption]);
 end;
 

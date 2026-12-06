@@ -539,6 +539,8 @@ begin
     LoadStr('703', 'Не использовать,Хэш,IP-адрес,CIDR /24,CIDR /16,CIDR /8,Страна');
     LoadLns('705', 'Загружаемый профиль был создан в более новой версии программы и не может быть загружен в более старой.\n\nПрофиль: %s\nПуть: %s\n\nВерсия профиля:\n - текущая: %d\n - требуется: %d и ниже\n\nОбновите программу до более новой версии!');
     LoadStr('707', 'Исполняемые файлы|*.exe|Все файлы|*.*');
+    LoadStr('708', 'Блокировать текущую цепочку');
+    LoadStr('709', 'Текущая цепочка заблокирована');
 
     TranslateArray(FilterHeader, Load('233'), DEFAULT_HEADER_FILTER);
     TranslateArray(RoutersHeader, Load('320'), DEFAULT_HEADER_ROUTERS);
@@ -1070,6 +1072,8 @@ begin
     Tcp.miFilterExtractData.Caption := TransStr('669');
 
     Tcp.miChangeCircuit.Caption := TransStr('103');
+    Tcp.miLockCircuit.Caption := TransStr('708');
+    Tcp.miLockCircuit.Hint := TransStr('709');
     Tcp.miShowStatus.Caption := TransStr('282');
     Tcp.miShowOptions.Caption := TransStr('107');
     Tcp.miShowLog.Caption := TransStr('108');
