@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tor Control Panel — Improved Fork · Persian translation, stream isolation, bridge download</title>
+<meta name="description" content="Tor Control Panel: a portable, privacy-first Windows control panel for the Tor Expert Bundle. Improved fork with a complete Persian (فارسی) translation, lock-current-circuit, bridge-list download by URL, per-destination stream isolation and .onion automap.">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="assets/logo.png">
+<style>
+:root{
+  --bg:#0b0e14; --bg2:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2d333b;
+  --txt:#e6edf3; --muted:#8b949e; --muted2:#6e7681;
+  --acc:#a371f7; --acc2:#7d4dff; --blue:#58a6ff; --green:#3fb950; --amber:#d29922; --red:#f85149;
+  --r:14px; --maxw:1140px;
+  --shadow:0 18px 50px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--txt);
+  font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  -webkit-font-smoothing:antialiased; overflow-x:hidden;
+}
+[dir="rtl"] body, [dir="rtl"]{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.acc{color:var(--acc)}
+
+/* ---------- header ---------- */
+header{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);
+  background:rgba(11,14,20,.72);border-bottom:1px solid var(--line);
+}
+.nav{display:flex;align-items:center;gap:26px;height:66px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:700;letter-spacing:-.01em;font-size:16px}
+.brand img{width:30px;height:30px;border-radius:8px;object-fit:contain;background:#fff;padding:3px}
+.brand .tag{font-size:11px;font-weight:600;color:var(--acc);border:1px solid rgba(163,113,247,.4);
+  padding:1px 7px;border-radius:999px;margin-inline-start:6px}
+.navlinks{display:flex;gap:4px;margin-inline-start:auto}
+.navlinks a{color:var(--muted);font-size:14px;padding:8px 12px;border-radius:9px;transition:.15s}
+.navlinks a:hover{color:var(--txt);background:var(--panel)}
+.btn{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;
+  padding:10px 18px;border-radius:10px;border:1px solid transparent;cursor:pointer;transition:.15s;white-space:nowrap}
+.btn-acc{background:linear-gradient(135deg,var(--acc2),#5b2fd6);color:#fff;box-shadow:0 8px 24px rgba(125,77,255,.35)}
+.btn-acc:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn-ghost{background:var(--panel);border-color:var(--line);color:var(--txt)}
+.btn-ghost:hover{border-color:#3d444d;background:var(--panel2)}
+.btn-sm{padding:7px 13px;font-size:13px}
+.lang{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lang button{background:transparent;border:0;color:var(--muted);font:600 12px/1 inherit;padding:8px 11px;cursor:pointer}
+.lang button.on{background:var(--panel2);color:var(--txt)}
+
+/* ---------- hero ---------- */
+.hero{position:relative;padding:88px 0 60px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-40% -20% auto;height:620px;
+  background:radial-gradient(60% 60% at 50% 0%,rgba(125,77,255,.28),transparent 70%);pointer-events:none}
+.hero::after{content:"";position:absolute;inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+  background-size:46px 46px;mask-image:radial-gradient(70% 60% at 50% 0%,#000,transparent);pointer-events:none}
+.hero-in{position:relative;z-index:1}
+.badge{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--acc);
+  background:rgba(163,113,247,.1);border:1px solid rgba(163,113,247,.32);padding:6px 13px;border-radius:999px}
+.badge .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(63,185,80,.16)}
+h1{font-size:clamp(38px,6.2vw,68px);line-height:1.02;letter-spacing:-.035em;margin:22px 0 18px;font-weight:800}
+h1 .grad{background:linear-gradient(120deg,#fff 20%,var(--acc) 60%,var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:clamp(17px,2vw,20px);color:#c9d1d9;max-width:800px;margin:0 0 14px}
+.desc{color:var(--muted);max-width:760px;margin:0 0 30px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;color:var(--muted)}
+.hero-meta span{display:inline-flex;align-items:center;gap:7px}
+.hero-meta svg{color:var(--green)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:52px 0 0}
+.stat{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.stat b{display:block;font-size:26px;letter-spacing:-.02em}
+.stat span{font-size:12.5px;color:var(--muted)}
+
+/* ---------- strip ---------- */
+.strip{border-block:1px solid var(--line);background:var(--bg2);padding:16px 0;margin-top:64px}
+.strip .wrap{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;justify-content:center;
+  font-size:13px;color:var(--muted);font-weight:600}
+.strip b{color:var(--txt);font-weight:700}
+
+/* ---------- sections ---------- */
+section{padding:78px 0}
+.sec-head{max-width:720px;margin-bottom:40px}
+.sec-head .eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--acc);margin-bottom:12px}
+h2{font-size:clamp(28px,3.6vw,40px);line-height:1.1;letter-spacing:-.028em;margin:0 0 14px;font-weight:800}
+.sec-head p{color:var(--muted);margin:0}
+.grid{display:grid;gap:16px}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);
+  border-radius:var(--r);padding:22px;transition:.18s;position:relative;overflow:hidden}
+.card:hover{transform:translateY(-3px);border-color:#3d444d;box-shadow:var(--shadow)}
+.card .ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;margin-bottom:14px;
+  background:rgba(163,113,247,.13);color:var(--acc);border:1px solid rgba(163,113,247,.25)}
+.card h3{margin:0 0 8px;font-size:16.5px;letter-spacing:-.01em}
+.card p{margin:0;color:var(--muted);font-size:14px}
+.card.new{border-color:rgba(163,113,247,.42);background:linear-gradient(180deg,rgba(163,113,247,.09),var(--bg2))}
+.card .pill{position:absolute;top:16px;inset-inline-end:16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;
+  color:var(--acc);border:1px solid rgba(163,113,247,.4);border-radius:999px;padding:2px 8px}
+
+/* ---------- timeline ---------- */
+.tl{position:relative;margin-top:8px}
+.tl::before{content:"";position:absolute;inset-inline-start:19px;top:8px;bottom:8px;width:2px;
+  background:linear-gradient(var(--acc),transparent)}
+.tl-item{position:relative;padding:0 0 26px 56px}
+.tl-item:last-child{padding-bottom:0}
+.tl-item .sha{position:absolute;inset-inline-start:0;top:0;width:40px;height:40px;border-radius:50%;
+  display:grid;place-items:center;font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+  color:var(--acc);background:rgba(163,113,247,.12);border:1px solid rgba(163,113,247,.4)}
+.tl-item h3{margin:6px 0 6px;font-size:17px}
+.tl-item p{margin:0;color:var(--muted);font-size:14.5px;max-width:760px}
+.tl-item .meta{font-size:12.5px;color:var(--muted2);margin-top:6px;font-family:ui-monospace,Menlo,monospace}
+
+/* ---------- screenshots ---------- */
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.shot{margin:0;background:linear-gradient(160deg,var(--panel2),var(--bg2));border:1px solid var(--line);
+  border-radius:var(--r);overflow:hidden;transition:.18s}
+.shot:hover{transform:translateY(-3px);border-color:#3d444d;box-shadow:var(--shadow)}
+.shot .frame{position:relative;aspect-ratio:16/10;display:grid;place-items:center;
+  background:radial-gradient(70% 70% at 50% 30%,rgba(125,77,255,.18),transparent 70%)}
+.shot .frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shot .frame .ph{font-size:12px;color:var(--muted2);font-weight:600;letter-spacing:.04em}
+.shot figcaption{padding:12px 15px;font-size:13.5px;color:#c9d1d9;border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:8px}
+.shot figcaption .n{font:700 11px/1 ui-monospace,Menlo,monospace;color:var(--acc)}
+
+/* ---------- specs ---------- */
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}
+.spec{display:flex;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.spec dt{color:var(--muted);flex:0 0 auto}
+.spec dd{margin:0;text-align:end;font-weight:600}
+
+/* ---------- download ---------- */
+.dls{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.dl{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:var(--r);
+  padding:24px;display:flex;flex-direction:column;gap:10px;transition:.18s}
+.dl:hover{transform:translateY(-3px);border-color:#3d444d;box-shadow:var(--shadow)}
+.dl.primary{border-color:rgba(163,113,247,.5);background:linear-gradient(180deg,rgba(163,113,247,.1),var(--bg2))}
+.dl .kind{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.dl h3{margin:0;font-size:19px}
+.dl p{margin:0;color:var(--muted);font-size:13.5px;flex:1}
+.dl .size{font-size:12.5px;color:var(--muted2);font-family:ui-monospace,Menlo,monospace}
+.clone{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;
+  display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
+.clone code{flex:1;min-width:260px;font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c9d1d9;
+  background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:11px 14px;overflow-x:auto;white-space:nowrap}
+
+/* ---------- steps ---------- */
+.steps{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;counter-reset:s}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px;position:relative}
+.step::before{counter-increment:s;content:counter(s,decimal-leading-zero);
+  font:800 13px/1 ui-monospace,Menlo,monospace;color:var(--acc);display:block;margin-bottom:12px}
+.step h3{margin:0 0 8px;font-size:16px}
+.step p{margin:0;color:var(--muted);font-size:14px}
+.step code{font:13px ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid var(--line);
+  border-radius:6px;padding:1px 6px;color:var(--blue)}
+
+/* ---------- faq ---------- */
+.faq details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0;margin-bottom:10px;overflow:hidden}
+.faq summary{cursor:pointer;padding:17px 20px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:14px;align-items:center}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";color:var(--acc);font-size:20px;line-height:1;transition:.2s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:0;padding:0 20px 18px;color:var(--muted);font-size:14.5px}
+
+/* ---------- footer ---------- */
+footer{border-top:1px solid var(--line);background:var(--bg2);padding:44px 0 34px;margin-top:40px}
+.fgrid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:30px}
+footer h4{margin:0 0 12px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+footer ul{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:14px;color:var(--muted)}
+footer ul a:hover{color:var(--txt)}
+.disc{margin-top:32px;padding-top:22px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted2);line-height:1.7}
+
+@media (max-width:900px){
+  .g3,.g4,.shots,.dls{grid-template-columns:repeat(2,1fr)}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .specs,.steps,.fgrid{grid-template-columns:1fr}
+  .navlinks{display:none}
+}
+@media (max-width:560px){
+  .g3,.g4,.shots,.dls,.stats{grid-template-columns:1fr}
+  section{padding:56px 0}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top">
+      <img src="assets/logo.png" alt="Tor Control Panel logo" onerror="this.style.visibility='hidden'">
+      <span data-i18n="brand">Tor Control Panel</span>
+      <span class="tag" data-i18n="brandtag">improved fork</span>
+    </a>
+    <nav class="navlinks">
+      <a href="#features" data-i18n="nav_features">Features</a>
+      <a href="#whatsnew" data-i18n="nav_whatsnew">What’s new</a>
+      <a href="#screens" data-i18n="nav_screens">Screenshots</a>
+      <a href="#specs" data-i18n="nav_specs">Specs</a>
+      <a href="#download" data-i18n="nav_download">Download</a>
+      <a href="#build" data-i18n="nav_build">Build</a>
+    </nav>
+    <div class="lang" role="group" aria-label="language">
+      <button id="lang-en" class="on" type="button">EN</button>
+      <button id="lang-fa" type="button">فارسی</button>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="https://github.com/ghahremany/tor-control-panel-improved" target="_blank" rel="noopener" data-i18n="nav_github">GitHub</a>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero-in">
+      <span class="badge"><span class="dot"></span><span data-i18n="hero_badge">Improved fork · v2.6.5.15</span></span>
+      <h1><span data-i18n="hero_title">Tor Control Panel</span><br><span class="grad" data-i18n="hero_grad">for the Tor Expert Bundle</span></h1>
+      <p class="lead" data-i18n="hero_lead">A portable, privacy-first control panel for Tor on Windows — now with a complete Persian (فارسی) interface.</p>
+      <p class="desc" data-i18n="hero_desc">Monitor circuits and streams in real time, browse relays, manage bridges, fallback directories and onion services, and tune torrc — without ever exposing Tor beyond your own machine.</p>
+      <div class="cta">
+        <a class="btn btn-acc" href="https://github.com/ghahremany/tor-control-panel-improved/archive/refs/heads/main.zip" data-i18n="hero_cta_download">⬇ Download source</a>
+        <a class="btn btn-ghost" href="https://github.com/ghahremany/tor-control-panel-improved" target="_blank" rel="noopener" data-i18n="hero_cta_github">View on GitHub ↗</a>
+      </div>
+      <div class="hero-meta">
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="hm1">MIT license</span></span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="hm2">Windows 10 / 11</span></span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="hm3">Loopback only — no telemetry</span></span>
+      </div>
+      <div class="stats">
+        <div class="stat"><b data-i18n="st1n">35k+</b><span data-i18n="st1d">lines of Object Pascal</span></div>
+        <div class="stat"><b data-i18n="st2n">618</b><span data-i18n="st2d">UI messages, fully translated</span></div>
+        <div class="stat"><b data-i18n="st3n">12</b><span data-i18n="st3d">robustness bugs fixed</span></div>
+        <div class="stat"><b data-i18n="st4n">0</b><span data-i18n="st4d">outbound calls, trackers or analytics</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="strip">
+    <div class="wrap">
+      <span><b>Delphi 11.3 CE</b></span><span><b>Ararat Synapse</b></span><span><b>Tor Expert Bundle</b></span>
+      <span><b>VCL</b></span><span><b>Windows</b></span><span><b>MIT</b></span><span><b>6 languages</b></span>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="sec_features_eb">Features</div>
+        <h2 data-i18n="sec_features">Everything you need to drive Tor</h2>
+        <p data-i18n="sec_features_p">A mature front-end that talks to Tor over the local control port, edits torrc safely, and parses the local consensus and descriptor cache — no cloud, no account, no phoning home.</p>
+      </div>
+      <div class="grid g3">
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l2 6 4-14 2 8h6"/></svg></div><h3 data-i18n="f1t">Real-time circuits &amp; streams</h3><p data-i18n="f1d">Live circuit table with purpose, build flags, nodes, traffic and attached streams, plus one-click circuit replacement.</p></div>
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></div><h3 data-i18n="f2t">Relay browser &amp; GeoIP</h3><p data-i18n="f2d">Full consensus and descriptor view with flags, bandwidth, ping measurement and IPv4/IPv6 country detection.</p></div>
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 17h8"/></svg></div><h3 data-i18n="f3t">Bridge manager</h3><p data-i18n="f3d">Built-in and user bridge lists, transport selection, suitability filtering, limits and automatic refresh.</p></div>
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"/></svg></div><h3 data-i18n="f4t">Fallback directories</h3><p data-i18n="f4d">Ships with a curated fallback directory list and keeps it up to date for fast, private bootstrapping.</p></div>
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l7 5v10l-7 5-7-5V7z"/><path d="M12 8v8M8 12h8"/></svg></div><h3 data-i18n="f5t">Pluggable transports</h3><p data-i18n="f5d">Snowflake, obfs4, webtunnel, conjure and meek, with automatic client-plugin generation.</p></div>
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></div><h3 data-i18n="f6t">Onion service manager</h3><p data-i18n="f6d">Create and edit onion services, ports, introduction points, vanguards layers and client authorization.</p></div>
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div><h3 data-i18n="f7t">torrc options editor</h3><p data-i18n="f7d">Every important torrc directive, with validation, tooltips, templates and safe write-back.</p></div>
+        <div class="card"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div><h3 data-i18n="f8t">Network scanner</h3><p data-i18n="f8d">Multi-threaded ping, port and alive-node scanning to discover healthy relays and bridges.</p></div>
+        <div class="card new"><span class="pill" data-i18n="pill_new">NEW</span><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></div><h3 data-i18n="f9t">Lock current circuit</h3><p data-i18n="f9d">Pin the exit circuit you trust. Automatic rotation stops, active streams are never cut.</p></div>
+        <div class="card new"><span class="pill" data-i18n="pill_new">NEW</span><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></svg></div><h3 data-i18n="f10t">Bridge list download</h3><p data-i18n="f10d">Fetch a bridge list from any URL in the background; Tor restarts only when the list actually changed.</p></div>
+        <div class="card new"><span class="pill" data-i18n="pill_new">NEW</span><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"/><path d="M9 12l2 2 4-4"/></svg></div><h3 data-i18n="f11t">Stream isolation &amp; .onion automap</h3><p data-i18n="f11d">Per-destination circuits (IsolateDestAddr/Port) and AutomapHostsOnResolve for legacy applications.</p></div>
+        <div class="card new"><span class="pill" data-i18n="pill_new">NEW</span><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h9a3 3 0 013 3v11a2.5 2.5 0 00-2.5-2.5H4z"/><path d="M20 5h-4a3 3 0 00-3 3v11a2.5 2.5 0 012.5-2.5H20z"/></svg></div><h3 data-i18n="f12t">Persian (فارسی) translation</h3><p data-i18n="f12d">A complete RTL Persian interface — 618 messages and 252 country names, plus English, Russian, German, Chinese and Spanish.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHAT'S NEW -->
+  <section id="whatsnew" style="background:var(--bg2);border-block:1px solid var(--line)">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="sec_whatsnew_eb">What’s new in this fork</div>
+        <h2 data-i18n="sec_whatsnew">Four focused commits on top of upstream</h2>
+        <p data-i18n="sec_whatsnew_p">Every change is described in detail in <code style="font:13px ui-monospace,Menlo,monospace;color:var(--blue)">IMPROVEMENTS.md</code> in the repository.</p>
+      </div>
+      <div class="tl">
+        <div class="tl-item"><span class="sha">42b</span><h3 data-i18n="w1t">Robustness fixes &amp; lock-current-circuit</h3><p data-i18n="w1d">Twelve memory-safety and correctness fixes in the shared helper unit (BOM detection, hex encoding, hash validation, process handles, PE parsing, file deletion) and the new “Lock current circuit” option.</p><div class="meta">commit 42ba965 · 6 files · +180 / −25</div></div>
+        <div class="tl-item"><span class="sha">560</span><h3 data-i18n="w2t">Bridge download &amp; real circuit rotation</h3><p data-i18n="w2d">Background bridge-list download from a URL with change detection, MaxCircuitDirtiness finally honoured, “Change Circuit” made proxy-independent, and a CIDR comparison bug fixed.</p><div class="meta">commit 5605cd8 · 5 files · +292 / −33</div></div>
+        <div class="tl-item"><span class="sha">1be</span><h3 data-i18n="w3t">Complete Persian translation</h3><p data-i18n="w3d">A full [فارسی] section: all 618 interface messages and a Persian country-name table, so the entire UI and country list render in Persian.</p><div class="meta">commit 1be004e · 1 file · +876</div></div>
+        <div class="tl-item"><span class="sha">c39</span><h3 data-i18n="w4t">Network options in the tray menu</h3><p data-i18n="w4d">Per-destination stream isolation and .onion automapping, persisted in settings.ini and written into torrc on load and on apply.</p><div class="meta">commit c39c17d · 5 files · +168 / −3</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREENSHOTS -->
+  <section id="screens">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="sec_screens_eb">Screenshots</div>
+        <h2 data-i18n="sec_screens">The interface, in practice</h2>
+        <p data-i18n="sec_screens_p">Captured from the upstream build. The improved fork keeps the same layout and adds the options described above.</p>
+      </div>
+      <div class="shots" id="shots"></div>
+    </div>
+  </section>
+
+  <!-- SPECS -->
+  <section id="specs" style="background:var(--bg2);border-block:1px solid var(--line)">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="sec_specs_eb">Specifications</div>
+        <h2 data-i18n="sec_specs">Project specifications</h2>
+      </div>
+      <div class="specs">
+        <dl class="spec"><dt data-i18n="sp1k">Type</dt><dd data-i18n="sp1v">Desktop GUI front-end for the Tor daemon</dd></dl>
+        <dl class="spec"><dt data-i18n="sp2k">Language</dt><dd data-i18n="sp2v">Object Pascal (Delphi)</dd></dl>
+        <dl class="spec"><dt data-i18n="sp3k">GUI framework</dt><dd data-i18n="sp3v">VCL</dd></dl>
+        <dl class="spec"><dt data-i18n="sp4k">Target platform</dt><dd data-i18n="sp4v">Windows 10 / 11 (32- and 64-bit)</dd></dl>
+        <dl class="spec"><dt data-i18n="sp5k">Network library</dt><dd data-i18n="sp5v">Ararat Synapse</dd></dl>
+        <dl class="spec"><dt data-i18n="sp6k">Tor requirement</dt><dd data-i18n="sp6v">Tor Expert Bundle 0.4.x · 0.4.9+ recommended</dd></dl>
+        <dl class="spec"><dt data-i18n="sp7k">Build tool</dt><dd data-i18n="sp7v">Delphi 11.3 Community Edition</dd></dl>
+        <dl class="spec"><dt data-i18n="sp8k">License</dt><dd data-i18n="sp8v">MIT</dd></dl>
+        <dl class="spec"><dt data-i18n="sp9k">UI languages</dt><dd data-i18n="sp9v">English · Русский · Deutsch · 中文 · Español · فارسی</dd></dl>
+        <dl class="spec"><dt data-i18n="sp10k">Localization</dt><dd data-i18n="sp10v">618 messages + 252 country names</dd></dl>
+        <dl class="spec"><dt data-i18n="sp11k">Control channel</dt><dd data-i18n="sp11v">127.0.0.1 control port, AUTHENTICATE</dd></dl>
+        <dl class="spec"><dt data-i18n="sp12k">Telemetry</dt><dd data-i18n="sp12v">None</dd></dl>
+        <dl class="spec"><dt data-i18n="sp13k">Profiles</dt><dd data-i18n="sp13v">Multiple, per-user data directories</dd></dl>
+        <dl class="spec"><dt data-i18n="sp14k">Source</dt><dd data-i18n="sp14v">github.com/ghahremany/tor-control-panel-improved</dd></dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD -->
+  <section id="download">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="sec_dl_eb">Download</div>
+        <h2 data-i18n="sec_dl">Get the source</h2>
+        <p data-i18n="sec_dl_p">No prebuilt binary is shipped — the project is compiled with Delphi, so you build it yourself in one click. The full source and the change-set patch are available here.</p>
+      </div>
+      <div class="dls">
+        <div class="dl primary">
+          <div class="kind" data-i18n="d1k">Source · ZIP</div>
+          <h3 data-i18n="d1t">Complete repository</h3>
+          <p data-i18n="d1d">The whole project: source, form resources, translations, screenshots and the project file for Delphi.</p>
+          <div class="size">main.zip · ~1.5 MB</div>
+          <a class="btn btn-acc btn-sm" href="https://github.com/ghahremany/tor-control-panel-improved/archive/refs/heads/main.zip" data-i18n="d1a">⬇ Download ZIP</a>
+        </div>
+        <div class="dl">
+          <div class="kind" data-i18n="d2k">Source · TGZ</div>
+          <h3 data-i18n="d2t">Tarball</h3>
+          <p data-i18n="d2d">Same content as a compressed tar archive, convenient on Linux and macOS.</p>
+          <div class="size">main.tar.gz · ~1.2 MB</div>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/ghahremany/tor-control-panel-improved/archive/refs/heads/main.tar.gz" data-i18n="d2a">⬇ Download TGZ</a>
+        </div>
+        <div class="dl">
+          <div class="kind" data-i18n="d3k">Patch</div>
+          <h3 data-i18n="d3t">improvements.patch</h3>
+          <p data-i18n="d3d">The exact diff against upstream <code style="font:12.5px ui-monospace,Menlo,monospace;color:var(--blue)">7bdb827</code> — review or apply every change individually.</p>
+          <div class="size">improvements.patch · 79 KB</div>
+          <a class="btn btn-ghost btn-sm" href="downloads/improvements.patch" download data-i18n="d3a">⬇ Download patch</a>
+        </div>
+      </div>
+      <div class="clone">
+        <code id="clonecmd">git clone https://github.com/ghahremany/tor-control-panel-improved.git</code>
+        <button class="btn btn-ghost btn-sm" type="button" id="copybtn" data-i18n="copy">Copy</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- BUILD -->
+  <section id="build" style="background:var(--bg2);border-block:1px solid var(--line)">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="sec_build_eb">Build it yourself</div>
+        <h2 data-i18n="sec_build">Four steps to a running build</h2>
+      </div>
+      <div class="steps">
+        <div class="step"><h3 data-i18n="b1t">Install Delphi 11.3 CE</h3><p data-i18n="b1d">Get the free Community Edition from Embarcadero. Other Delphi versions are untested and may fail.</p></div>
+        <div class="step"><h3 data-i18n="b2t">Install Ararat Synapse</h3><p data-i18n="b2d">Download Synapse, extract it, and add its folder to the <code>Library path</code> and <code>Browsing path</code> for Windows 32-bit and 64-bit.</p></div>
+        <div class="step"><h3 data-i18n="b3t">Open the project</h3><p data-i18n="b3d">Open <code>source\TorControlPanel.dproj</code>, pick your platform, and press Run. Output is <code>TorControlPanel.exe</code>.</p></div>
+        <div class="step"><h3 data-i18n="b4t">Add the Tor Expert Bundle</h3><p data-i18n="b4d">Unpack the Tor Expert Bundle next to the executable. TCP finds <code>tor.exe</code> automatically — no installer, no registry, fully portable.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="sec_faq_eb">Good to know</div>
+        <h2 data-i18n="sec_faq">Is it safe? Where does it connect?</h2>
+      </div>
+      <div class="faq">
+        <details open><summary data-i18n="q1q">Does it send anything to the internet?</summary><p data-i18n="q1a">No. TCP only talks to the Tor control port on 127.0.0.1 and reads local files (consensus, descriptors, GeoIP). There is no update checker, no analytics, no crash reporter and no account.</p></details>
+        <details><summary data-i18n="q2q">Which Tor version should I use?</summary><p data-i18n="q2a">Tor 0.4.8 reached end of life in September 2026. Use a current 0.4.9.x build of the Tor Expert Bundle; TCP detects the version and enables Conflux and other features accordingly.</p></details>
+        <details><summary data-i18n="q3q">Why is there no installer or prebuilt .exe?</summary><p data-i18n="q3a">TCP is deliberately portable: it stores profiles, bridges, logs and torrc in its own folder and writes nothing to the registry. Building it yourself with Delphi keeps the supply chain short and verifiable.</p></details>
+        <details><summary data-i18n="q4q">Is this affiliated with the Tor Project?</summary><p data-i18n="q4a">No. This is an independent, community-maintained front-end. “Tor” and the Tor onion are trademarks of The Tor Project, Inc.</p></details>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h4 data-i18n="f_brand">Tor Control Panel — improved fork</h4>
+        <p class="small muted" data-i18n="f_about">A portable Windows control panel for the Tor Expert Bundle, with a complete Persian translation and a set of robustness and privacy improvements.</p>
+      </div>
+      <div>
+        <h4 data-i18n="f_project">Project</h4>
+        <ul>
+          <li><a href="#features" data-i18n="nav_features">Features</a></li>
+          <li><a href="#screens" data-i18n="nav_screens">Screenshots</a></li>
+          <li><a href="#specs" data-i18n="nav_specs">Specs</a></li>
+          <li><a href="#download" data-i18n="nav_download">Download</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 data-i18n="f_links">Links</h4>
+        <ul>
+          <li><a href="https://github.com/ghahremany/tor-control-panel-improved" target="_blank" rel="noopener">GitHub ↗</a></li>
+          <li><a href="https://github.com/abysshint/tor-control-panel" target="_blank" rel="noopener">Upstream project ↗</a></li>
+          <li><a href="https://www.torproject.org/download/tor/" target="_blank" rel="noopener">Tor Expert Bundle ↗</a></li>
+          <li><a href="https://www.torproject.org/" target="_blank" rel="noopener">The Tor Project ↗</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="disc" data-i18n="f_disc">This page describes an independent community fork and is not endorsed by The Tor Project. Tor is a trademark of The Tor Project, Inc. Use Tor Control Panel at your own risk — anonymity depends on your operating environment and behaviour, not only on the software. Projections such as line counts are approximate.</div>
+  </div>
+</footer>
+
+<script>
+var SHOTS=[
+ ["tcp-status.png","Status & traffic"],
+ ["tcp-circuits.png","Circuits & streams"],
+ ["tcp-relays.png","Relay browser"],
+ ["tcp-log.png","Log"],
+ ["tcp-options-general.png","Options · General"],
+ ["tcp-options-network.png","Options · Network"],
+ ["tcp-options-filter.png","Options · Filter"],
+ ["tcp-options-lists.png","Options · Lists"],
+ ["tcp-options-server.png","Options · Server"],
+ ["tcp-options-hs.png","Options · Onion services"],
+ ["tcp-options-other.png","Options · Other"]
+];
+var SHOTS_FA={
+ "tcp-status.png":"وضعیت و ترافیک",
+ "tcp-circuits.png":"مدارها و جریان‌ها",
+ "tcp-relays.png":"فهرست رله‌ها",
+ "tcp-log.png":"گزارش‌ها",
+ "tcp-options-general.png":"تنظیمات · عمومی",
+ "tcp-options-network.png":"تنظیمات · شبکه",
+ "tcp-options-filter.png":"تنظیمات · پالایه",
+ "tcp-options-lists.png":"تنظیمات · فهرست‌ها",
+ "tcp-options-server.png":"تنظیمات · سرور",
+ "tcp-options-hs.png":"تنظیمات · سرویس‌های پیازی",
+ "tcp-options-other.png":"تنظیمات · متفرقه"
+};
+var I18N={
+en:{},
+fa:{
+ "brand":"Tor Control Panel",
+ "brandtag":"نسخهٔ بهبودیافته",
+ "nav_features":"امکانات","nav_whatsnew":"تازه‌ها","nav_screens":"تصاویر","nav_specs":"مشخصات","nav_download":"دانلود","nav_build":"ساخت","nav_github":"GitHub",
+ "hero_badge":"نسخهٔ بهبودیافته · v2.6.5.15",
+ "hero_title":"Tor Control Panel",
+ "hero_grad":"برای Tor Expert Bundle",
+ "hero_lead":"یک پنل کنترل قابل‌حمل و محور حریم خصوصی برای Tor در ویندوز — اکنون با یک رابط کاربری کامل فارسی.",
+ "hero_desc":"مدارها و جریان‌ها را به‌صورت زنده رصد کنید، رله‌ها را مرور کنید، پل‌ها، دایرکتوری‌های جایگزین و سرویس‌های پیازی را مدیریت کنید و torrc را تنظیم کنید — بدون اینکه Tor را به چیزی فراتر از دستگاه خودتان درکار بگذارید.",
+ "hero_cta_download":"⬇ دانلود سورس","hero_cta_github":"مشاهده در GitHub ↗",
+ "hm1":"مجوز MIT","hm2":"ویندوز ۱۰ / ۱۱","hm3":"فقط لوپ‌بک — بدون تله‌متری",
+ "st1n":"+35k","st1d":"خط از Object Pascal","st2n":"618","st2d":"پیام رابط، کاملاً ترجمه‌شده","st3n":"12","st3d":"باگ مقاوم‌سازی رفع شد","st4n":"0","st4d":"تماس خروجی، ردیاب یا تحلیل‌گر",
+ "sec_features_eb":"امکانات","sec_features":"هر آنچه برای رانندگی Tor لازم دارید",
+ "sec_features_p":"یک فرانت‌اند بالغ که با Tor از طریق پورت کنترل محلی گفت‌وگو می‌کند، torrc را ایمن ویرایش می‌کند و از حافظهٔ محلی اجماع و توصیف‌گرها می‌خواند — بدون ابر، بدون حساب، بدون تماس با خانه.",
+ "f1t":"مدارها و جریان‌های زنده","f1d":"جدول زندهٔ مدارها با مقصد، پرچم‌های ساخت، گره‌ها، ترافیک و جریان‌های متصل، به‌همراه تعویض مدار با یک کلیک.",
+ "f2t":"مرورگر رله و GeoIP","f2d":"نمای کامل اجماع و توصیف‌گرها با پرچم‌ها، پهنای‌باند، سنجش پینگ و تشخیص کشور IPv4/IPv6.",
+ "f3t":"مدیر پل‌ها","f3d":"فهرست‌های پل داخلی و کاربری، انتخاب ترنسپورت، پالایش مناسب‌بودن، محدودیت و به‌روزرسانی خودکار.",
+ "f4t":"دایرکتوری‌های جایگزین","f4d":"همراه با فهرست دایرکتوری جایگزین منتخب و به‌روز، برای بوت‌استرپ سریع و خصوصی.",
+ "f5t":"ترنسپورت‌های پلاگینی","f5d":"Snowflake، obfs4، webtunnel، conjure و meek، با تولید خودکار افزونهٔ کلاینت.",
+ "f6t":"مدیر سرویس پیازی","f6d":"ساخت و ویرایش سرویس‌های پیازی، پورت‌ها، نقاط معرفی، لایه‌های Vanguard و احرازهویت کلاینت.",
+ "f7t":"ویرایشگر گزینه‌های torrc","f7d":"مهم‌ترین دستورات torrc، با اعتبارسنجی، راهنما، قالب و نوشتن امن.",
+ "f8t":"پویش‌گر شبکه","f8d":"پویش چندنخی پینگ، پورت و گره‌های زنده برای یافتن رله‌ها و پل‌های سالم.",
+ "f9t":"قفل مدار فعلی","f9d":"مدار خروجی مورد اعتماد خود را پین کنید. چرخش خودکار متوقف می‌شود و جریان‌های فعال هرگز قطع نمی‌شوند.",
+ "f10t":"دانلود فهرست پل","f10d":"واکشی فهرست پل از هر نشانی در پس‌زمینه؛ Tor فقط وقتی فهرست واقعاً عوض شده باشد دوباره شروع می‌شود.",
+ "f11t":"جداسازی جریان و نگاشت .onion","f11d":"مدار جدا به‌ازای هر مقصد (IsolateDestAddr/Port) و AutomapHostsOnResolve برای برنامه‌های قدیمی.",
+ "f12t":"ترجمهٔ فارسی (فارسی)","f12d":"یک رابط کاربری کامل فارسی راست‌به‌چپ — ۶۱۸ پیام و ۲۵۲ نام کشور، به‌علاوهٔ انگلیسی، روسی، آلمانی، چینی و اسپانیایی.",
+ "pill_new":"جدید",
+ "sec_whatsnew_eb":"تازه‌ها در این نسخه","sec_whatsnew":"چهار کامیت متمرکز روی نسخهٔ اصلی","sec_whatsnew_p":"هر تغییر در IMPROVEMENTS.md داخل ریپو به‌تفصیل توضیح داده شده است.",
+ "w1t":"رفع باگ‌های مقاوم‌سازی و قفل مدار فعلی","w1d":"دوازده اصلاح ایمنی حافظه و درستی در واحد کمکی مشترک (تشخیص BOM، رمزکذاری هگز، اعتبار هش، دسته‌های پروسه، تجزیهٔ PE، حذف فایل) و گزینهٔ جدید «قفل مدار فعلی».","w1m":"",
+ "w2t":"دانلود پل و چرخش واقعی مدار","w2d":"دانلود پس‌زمینهٔ فهرست پل از یک نشانی با تشخیص تغییر، احترام واقعی به MaxCircuitDirtiness، مستقل‌سازی «تغییر مدار» از پراکسی و رفع یک باگ مقایسهٔ CIDR.",
+ "w3t":"ترجمهٔ کامل فارسی","w3d":"یک بخش کامل [فارسی]: هر ۶۱۸ پیام رابط و یک جدول نام کشورها به فارسی، تا کل رابط و فهرست کشورها فارسی نمایش داده شوند.",
+ "w4t":"گزینه‌های شبکه در منوی سینی","w4d":"جداسازی جریان به‌ازای هر مقصد و نگاشت خودکار .onion، ذخیره‌شده در settings.ini و نوشته‌شده در torrc هنگام بارگذاری و اعمال تنظیمات.",
+ "sec_screens_eb":"تصاویر","sec_screens":"رابط کاربری در عمل","sec_screens_p":"تصاویر از نسخهٔ اصلی گرفته شده‌اند. نسخهٔ بهبودیافته همان چیدمان را نگه داشته و گزینه‌های فوق را به آن اضافه می‌کند.",
+ "sec_specs_eb":"مشخصات","sec_specs":"مشخصات پروژه",
+ "sp1k":"نوع","sp1v":"فرانت‌اند دسکتاپی برای دیمون Tor",
+ "sp2k":"زبان","sp2v":"Object Pascal (Delphi)",
+ "sp3k":"چارچوب رابط","sp3v":"VCL",
+ "sp4k":"سکوی هدف","sp4v":"ویندوز ۱۰ / ۱۱ (۳۲ و ۶۴ بیتی)",
+ "sp5k":"کتابخانهٔ شبکه","sp5v":"Ararat Synapse",
+ "sp6k":"نیاز به Tor","sp6v":"Tor Expert Bundle 0.4.x · توصیه‌شده 0.4.9+",
+ "sp7k":"ابزار ساخت","sp7v":"Delphi 11.3 Community Edition",
+ "sp8k":"مجوز","sp8v":"MIT",
+ "sp9k":"زبان‌های رابط","sp9v":"English · Русский · Deutsch · 中文 · Español · فارسی",
+ "sp10k":"بومی‌سازی","sp10v":"۶۱۸ پیام + ۲۵۲ نام کشور",
+ "sp11k":"کانال کنترل","sp11v":"پورت کنترل 127.0.0.1 با AUTHENTICATE",
+ "sp12k":"تله‌متری","sp12v":"هیچ",
+ "sp13k":"پروفایل‌ها","sp13v":"متعدد، با پوشه‌های دادهٔ جدا به‌ازای هر کاربر",
+ "sp14k":"سورس","sp14v":"github.com/ghahremany/tor-control-panel-improved",
+ "sec_dl_eb":"دانلود","sec_dl":"دریافت سورس","sec_dl_p":"باینری آماده ارائه نمی‌شود — پروژه با Delphi کامپایل می‌شود، پس خودتان با یک کلیک آن را می‌سازید. سورس کامل و پچ تغییرات اینجا در دسترس است.",
+ "d1k":"سورس · ZIP","d1t":"ریپوی کامل","d1d":"کل پروژه: سورس، منابع فرم، ترجمه‌ها، تصاویر و فایل پروژهٔ Delphi.","d1a":"⬇ دانلود ZIP",
+ "d2k":"سورس · TGZ","d2t":"آرشیو tar","d2d":"همان محتوا به‌صورت آرشیو فشردهٔ tar، مناسب لینوکس و مک.","d2a":"⬇ دانلود TGZ",
+ "d3k":"پچ","d3t":"improvements.patch","d3d":"دقیقاً همان diff نسبت به نسخهٔ اصلی 7bdb827 — هر تغییر را بازبینی یا اعمال کنید.","d3a":"⬇ دانلود پچ",
+ "copy":"کپی",
+ "sec_build_eb":"خودتان بسازید","sec_build":"چهار قدم تا یک نسخهٔ اجرایی",
+ "b1t":"نصب Delphi 11.3 CE","b1d":"نسخهٔ رایگان Community Edition را از Embarcadero بگیرید. نسخه‌های دیگر آزمایش نشده‌اند و ممکن است شکست بخورند.",
+ "b2t":"نصب Ararat Synapse","b2d":"Synapse را دانلود و باز کنید و پوشهٔ آن را به Library path و Browsing path برای ویندوز ۳۲ و ۶۴ بیتی اضافه کنید.",
+ "b3t":"باز کردن پروژه","b3d":"فایل source\\TorControlPanel.dproj را باز کنید، سکو را انتخاب کنید و Run را بزنید. خروجی TorControlPanel.exe است.",
+ "b4t":"افزودن Tor Expert Bundle","b4d":"Tor Expert Bundle را کنار فایل اجرایی باز کنید. TCP به‌صورت خودکار tor.exe را پیدا می‌کند — بدون نصب‌کننده، بدون رجیستری، کاملاً قابل‌حمل.",
+ "sec_faq_eb":"نکات مهم","sec_faq":"آیا امن است؟ به جا کجا متصل می‌شود؟",
+ "q1q":"آیا چیزی به اینترنت می‌فرستد؟","q1a":"نه. TCP فقط با پورت کنترل 127.0.0.1 گفت‌وگو می‌کند و فایل‌های محلی را می‌خواند (اجماع، توصیف‌گرها، GeoIP). هیچ بررسی به‌روزرسانی، تحلیل‌گر، گزارشگر خرابی یا حسابی وجود ندارد.",
+ "q2q":"کدام نسخهٔ Tor را استفاده کنم؟","q2a":"Tor 0.4.8 در سپتامبر 2026 به پایان عمر رسید. از یک نسخهٔ به‌روز 0.4.9.x از Tor Expert Bundle استفاده کنید؛ TCP نسخه را تشخیص می‌دهد و Conflux و سایر قابلیت‌ها را بر همان اساس فعال می‌کند.",
+ "q3q":"چرا نصب‌کننده یا فایل اجرایی آماده وجود ندارد؟","q3a":"TCP عمداً قابل‌حمل است: پروفایل‌ها، پل‌ها، گزارش‌ها و torrc را در پوشهٔ خودش نگه می‌دارد و چیزی در رجیستری نمی‌نویسد. ساختن آن با Delphi زنجیرهٔ تأمین را کوتاه و قابل‌بازبینی نگه می‌دارد.",
+ "q4q":"آیا این پروژه وابسته به Tor Project است؟","q4a":"نه. این یک فرانت‌اند مستقل و نگهداری‌شده توسط جامعه است. Tor و پیاز Tor علائم تجاری The Tor Project, Inc. هستند.",
+ "f_brand":"Tor Control Panel — نسخهٔ بهبودیافته",
+ "f_about":"یک پنل کنترل قابل‌حمل برای Tor Expert Bundle در ویندوز، با ترجمهٔ کامل فارسی و مجموعه‌ای از بهبودهای مقاوم‌سازی و حریم خصوصی.",
+ "f_project":"پروژه","f_links":"پیوندها",
+ "f_disc":"این صفحه یک نسخهٔ مستقل از جامعه را توصیف می‌کند و مورد تأیید The Tor Project نیست. Tor علامت تجاری The Tor Project, Inc. است. استفاده از Tor Control Panel با مسئولیت خود شماست — ناشناسی به محیط و رفتار شما بستگی دارد، نه فقط به نرم‌افزار. اعدادی مانند شمارش خط‌ها تقریبی هستند."
+}
+};
+
+function buildShots(fa){
+  var host=document.getElementById('shots');
+  host.innerHTML='';
+  SHOTS.forEach(function(s,i){
+    var cap=fa?SHOTS_FA[s[0]]:s[1];
+    var f=document.createElement('figure');
+    f.className='shot';
+    f.innerHTML='<div class="frame"><span class="ph"></span><img src="assets/'+s[0]+'" alt="'+cap+'" loading="lazy"></div>'+
+                '<figcaption><span class="n">'+(i+1)+'</span>'+cap+'</figcaption>';
+    host.appendChild(f);
+  });
+}
+function apply(lang){
+  var d=I18N[lang]||{};
+  document.querySelectorAll('[data-i18n]').forEach(function(el){
+    var k=el.getAttribute('data-i18n');
+    if(d[k]!==undefined) el.textContent=d[k];
+  });
+  document.documentElement.lang=lang;
+  document.documentElement.dir=(lang==='fa')?'rtl':'ltr';
+  document.getElementById('lang-en').className=(lang==='en')?'on':'';
+  document.getElementById('lang-fa').className=(lang==='fa')?'on':'';
+  buildShots(lang==='fa');
+  try{localStorage.setItem('tcp-lang',lang);}catch(e){}
+}
+document.getElementById('lang-en').addEventListener('click',function(){apply('en')});
+document.getElementById('lang-fa').addEventListener('click',function(){apply('fa')});
+document.getElementById('copybtn').addEventListener('click',function(){
+  var t=document.getElementById('clonecmd').textContent;
+  var b=document.getElementById('copybtn');
+  function done(){b.textContent='✓';setTimeout(function(){b.textContent=I18N[(document.documentElement.lang==='fa')?'fa':'en'].copy;},1200);}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,done);}
+  else{var r=document.createRange();r.selectNodeContents(document.getElementById('clonecmd'));var s=getSelection();s.removeAllRanges();s.addRange(r);done();}
+});
+// hide images that fail (offline preview) so the frame placeholder shows instead
+document.querySelectorAll('img').forEach(function(i){
+  i.addEventListener('error',function(){i.style.visibility='hidden';},{once:true});
+});
+var init='en';
+try{init=localStorage.getItem('tcp-lang')||'en';}catch(e){}
+apply(init);
+</script>
+</body>
+</html>

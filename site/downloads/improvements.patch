@@ -1,0 +1,1866 @@
+diff --git a/IMPROVEMENTS.md b/IMPROVEMENTS.md
+new file mode 100644
+index 0000000..85634ff
+--- /dev/null
++++ b/IMPROVEMENTS.md
+@@ -0,0 +1,219 @@
++# Tor Control Panel — Improvement Batches
++
++This document describes the changes applied on top of `main`
++(commit `7bdb827`, version `2.6.5.15` in progress).
++
++> **Build note:** the project is a Delphi/Object Pascal VCL application. It must be
++> compiled with **Delphi 11.3 CE** and the **Ararat Synapse** library (see
++> `README.md` → *Project build*). All changes below were made by static review and
++> were **not** compiled in this environment (no Delphi/Synapse on Linux), so a test
++> build is required. Everything is source-only.
++
++---
++
++## Batch 1 — commit `42ba965`
++
++### 1. New feature — "Lock current circuit"
++
++Implements feature request [#38](https://github.com/abysshint/tor-control-panel/issues/38).
++
++A new menu item **"Lock current circuit"** was added to the drop-down menu of the
++`Change Circuit` button. While the lock is active:
++
++* the `Change Circuit` tray menu item is disabled (the split button stays clickable
++  so the drop-down can still be opened to unlock);
++* the automatic rotation timer no longer closes the circuit;
++* the state is shown in the tray hint and persisted in `settings.ini`
++  (`[Circuits] LockCircuit=1`);
++* clicking `Change Circuit` while locked shows a notification instead of changing
++  the circuit.
++
++### 2. Bug fixes (12)
++
++All in `source/Functions.pas` unless noted.
++
++| # | Function | Problem | Fix |
++|---|----------|---------|-----|
++| 1 | `CheckFileEncoding` | `SetLength(Hdr, 2)` followed by `ReadBuffer(Hdr[1], 3)` wrote past the end of the string, and the UTF-8 BOM comparison (`'BBEFBF'`) could never match. The BOM check was effectively dead and the overrun could corrupt the heap. | Read 3 bytes into a `Byte` array and compare with the real UTF-8 BOM `EF BB BF`. |
++| 2 | `SetSettings(MenuControl)` | Saved menu settings under the key `mi…` while `GetSettings(MenuControl)` read the key `…` (prefix stripped). Menu options were therefore never restored. | Use the `mi` prefix when saving, matching the reader. |
++| 3 | `StrToHex` | `IntToHex(Integer(c), 2)` returns more than 2 digits for characters > 255, breaking the fixed-width hex encoding used by `HexToStr`, `Crypt`/`Decrypt` and `FileGetString(…, True)`. | Mask to a byte: `IntToHex(Ord(c) and $FF, 2)`. |
++| 4 | `ExtractDomain` | `Pos('.$', Result)` searches for the literal two-character sequence `.$` and never matches, so a trailing root dot was never stripped from host names. | Strip a trailing `.` explicitly. |
++| 5 | `TryParseTarget` | Same malformed `Pos('.$', …)` test; for `.exit` targets without a separating dot the host name lost one character. | Test the character immediately before the 40-character fingerprint and slice accordingly. |
++| 6 | `ValidHash(HashStr, HashLength)` | Indexed `HashStr[1..HashLength]` without checking the actual length (out-of-bounds read for short input). | Return `False` when `Length(HashStr) < HashLength`. |
++| 7 | `BytesFormat` | `Prefixes[i]` could be indexed out of bounds for absurdly large values. | Clamp `i` to `High(Prefixes)`. |
++| 8 | `ExecuteProcess` | `PROCESS_INFORMATION` was not initialized; when `CreateProcess` failed the code still called `CloseHandle(PI.hThread)` on garbage, and the read pipe handle leaked. | Zero-fill `PI`, close `hThread` only on success, close `hStdOutRead` on failure. |
++| 9 | `GetPeData` | Reading a truncated / non-PE file could raise a read error and propagate out of `GetFileID`. | Check the file size before every read and reject negative `_lfanew`. |
++| 10 | `FileGetString` | `BlockRead(F, Buf[0], 0)` on an empty file accessed `Buf[0]` of a zero-length array. | Skip the read when the file size is zero. |
++| 11 | `DeleteFiles` | `SearchRec.Name[1]` was read without checking for an empty name. | Guard with `SearchRec.Name <> ''`. |
++| 12 | `IpToMask` | Invalid / non-IPv4 input produced uninitialized octets; the `SetLength` call was dead code. | Validate `IsIPv4` and `Mask <= 32`, remove the dead `SetLength`. |
++
++---
++
++## Batch 2 — commit `5605cd8`
++
++### 3. New feature — download the bridge list from a URL
++
++Implements feature request [#16](https://github.com/abysshint/tor-control-panel/issues/16).
++
++A new menu item **"Download bridges from a file by link…"** was added to the
++`Get bridges` submenu (`miGetBridges`). It asks for a URL (persisted as
++`[Network] BridgesUrl`), downloads it in a background thread
++(`TBridgeListDownloadThread`, modelled on the existing `TSendHttpThread`), and:
++
++* keeps only lines that are valid bridge lines (`ValidBridge`);
++* compares the result against `[Network] BridgesUrlHash` — **Tor is restarted only
++  when the list actually changed**;
++* applies the list through `SaveBridgesData` (so `settings.ini` and the Tor config
++  are updated) and shows a balloon with the outcome.
++
++The download honours the existing proxy selection (`miCheckIpProxyAuto` /
++`miCheckIpProxySocks` / `miCheckIpProxyHttp`), i.e. it can go direct, through the
++SOCKS port or through the HTTP tunnel port.
++
++New translation IDs: `711`–`717`.
++
++### 4. "MaxCircuitDirtiness" now actually does something
++
++Issue [#38.2](https://github.com/abysshint/tor-control-panel/issues/38) reports that
++*"Change a circuit that exists more than N seconds"* is ineffective.
++
++* `tmUpdateIp` (whose interval already equals `udMaxCircuitDirtiness`) now closes the
++  current exit circuit when it fires — **but only if the circuit has no active
++  streams**, so downloads and other long-lived connections are never interrupted.
++* The rotation is skipped entirely while **Lock current circuit** is active.
++* The timer interval is re-applied when the options are saved, so changing the value
++  in the UI takes effect without restarting Tor.
++* A hint was added to `lbMaxCircuitDirtiness` explaining the real semantics
++  (new translation ID `710`).
++
++### 5. "Change Circuit" works without the built-in proxy
++
++`ChangeCircuit` was gated on `UsedProxyType <> ptNone` (the built-in SOCKS/HTTP
++proxy being enabled). Users who disable that proxy got a button that only blinked
++the cursor and never changed anything. The gate is now simply
++`(ConnectState = 2) and (Circuit <> '')`.
++
++### 6. `ClearRouters` CIDR comparison
++
++In the `IPv4CidrNodes` branch, `Data <> Item.Value` compared the CIDR's new type set
++against the type set of an unrelated `NodesDic` entry (the loop variable of the
++previous loop, undefined when `NodesDic` is empty). It now compares against
++`IPv4Cidrs[i].Value`, so removing a node type from a CIDR list is applied
++consistently.
++
++---
++
++## Batch 3 — commit `1be004e` (Farsi) + network options
++
++### 7. Persian (فارسی) translation
++
++A complete `[فارسی]` section was added to `source/Translations.ini`
++(`Locale=1065`, `UseDefaultCountries=0` + a Persian `[DefaultCountries]` table so
++country names are also translated). It contains all **618** message IDs
++(`100`–`720`), matching the English section key-for-key. The language appears in
++the language selector automatically (`GetLangList` reads every section except
++`DefaultCountries`).
++
++### 8. New network options (from the Tor Project research)
++
++Two opt-in `torrc` options that TCP did not expose, added as a **"Network options"**
++submenu in the tray menu (created at runtime, like `miLockCircuit`):
++
++| Menu item | torrc | Effect |
++|-----------|-------|--------|
++| Isolate streams by destination | `SocksPort … IsolateDestAddr IsolateDestPort` | every destination (host:port) gets its own circuit, so distinct sites cannot be linked through a shared exit circuit |
++| Automap .onion addresses | `AutomapHostsOnResolve 1` | legacy applications that cannot speak SOCKS5h can still reach onion services via the virtual address range |
++
++Both are persisted in `settings.ini` (`[Network] IsolateDest`, `[Network] AutomapHosts`),
++applied on load and on `ApplyOptions`, and written into the generated `torrc`.
++New translation IDs: `718`–`720`.
++
++### 9. Tor Project research — findings and proposals
++
++Web research (Tor Project blog/newsletter, tor daemon changelog, tor manual,
++Tor Browser 16 release notes) produced the following. Items marked **done** are
++already implemented above; the rest are proposals for a future batch.
++
++**Already in TCP:** Conflux (`ConfluxEnabled`/`ConfluxClientUX`), Vanguards
++(`VanguardsLiteEnabled`, `HSLayer2Nodes`/`HSLayer3Nodes`), pluggable transports
++(Snowflake, obfs4, webtunnel, conjure, meek), fallback directories,
++`MaxCircuitDirtiness`, `NewCircuitPeriod`, `CircuitBuildTimeout`, `SocksTimeout`,
++`ConnectionPadding`/`CircuitPadding`, `ReachableAddresses`.
++
++**Relevant Tor Project news (2026):**
++
++* **Tor 0.4.8 is end-of-life** (September 1, 2026); **0.4.9.x is the current
++  stable line**. 0.4.9 drops obsolete directory data, which reduces client
++  bandwidth and speeds up bootstrap. → *Proposal: warn when the bundled
++  `tor.exe` reports a version below 0.4.9, with a link to the download page
++  (TCP already has `CheckFileVersion` and `ShellOpen(DownloadUrl)`).*
++* **Tor Browser 16.0** (Oct 2026): redesigned settings, optional **generic window
++  titles** (`privacy.exposeContentTitleInWindow`) so other programs cannot read
++  the page title, and a rebuilt Connection/Security-level UI. → *Not applicable
++  to TCP (its window title is static), but the "generic title" idea could be
++  reused if the title ever shows the exit IP/country.*
++* **Tor VPN Beta (Android)**: per-app circuit isolation, no logging. → *The
++  per-destination isolation added in batch 3 is the desktop equivalent.*
++* **Arti** (Rust Tor) is progressing toward relay/directory-authority support;
++  **Counter Galois Onion** encryption and **onion-service proof-of-work**
++  (`HiddenServicePoWDefensesEnabled`, prop327) are the notable new mechanisms.
++  → *Proposal: expose `HiddenServicePoWDefensesEnabled` for TCP's onion services.*
++* **Snowflake Volunteer** app and the refreshed Snowflake website aim at
++  censorship circumvention; TCP already ships Snowflake bridges.
++
++**Other `torrc` options TCP does not expose yet (candidates):**
++`ClientUseIPv4` / `ClientUseIPv6` / `ClientPreferIPv6ORPort` / `ClientPreferIPv6DirPort`,
++`AutomapHostsSuffixes`, `VirtualAddrNetworkIPv4`/`IPv6`, `SocksPolicy`,
++`CircuitStreamTimeout`, `CircuitsAvailableTimeout`, `GuardLifetime`,
++`NumEntryGuards`, `NumDirectoryGuards`, `PathsNeededToBuildCircuits`,
++`HiddenServicePoWDefensesEnabled`.
++
++---
++
++## Files changed
++
++Batch 1:
++
++```
++source/Changelog.txt    | 13 ++++++++++
++source/Functions.pas    | 64 +++++++++++++++++++++++++++------
++source/Languages.pas    |  4 ++++
++source/Main.pas         | 51 ++++++++++++++++++++++++++++++--
++source/Translations.ini |  2 ++
++```
++
++Batch 2:
++
++```
++source/Changelog.txt    |  6 ++
++source/Languages.pas    | 10 +++-
++source/Main.pas         | 180 +++++++++++++++++++++++++++++++++++++++++++++---
++source/Translations.ini |  8 ++```
++
++Batch 3:
++
++```
++IMPROVEMENTS.md         |  ++++ (this section)
++source/Changelog.txt    |  2 ++
++source/Languages.pas    |  6 ++
++source/Main.pas         |  ~75 ++
++source/Translations.ini |  +6 (fa) +6 (en)
++```
++
++---
++
++## Not done / needs runtime verification
++
++* **#38.3 / #42 — favourites list contents lost, "Enable" unchecked, filter mode
++  reverting to "Selected countries".** The cascade is real and reproducible by
++  description, but its root cause could not be pinned down by static reading alone
++  (it requires watching `NodesDic` / `lbFavorites*.Tag` across a live consensus
++  update). It should be reproduced under a debugger before changing
++  `CheckFilterMode` / `CheckFavoritesState`.
++* **#21 — IP-range blacklist.** Largely already available: the "Excluded nodes" list
++  accepts CIDRs and is matched through the `TIPv4RadixTree` engine in `ClassData.pas`.
++* **HTTPS support** depends on the external OpenSSL libraries that ship with the
++  Tor Expert Bundle / Synapse; the new download thread uses the same `THTTPSend`
++  path as the existing IP check, but this must be confirmed in a real build.
++* No CI/build automation exists; a test build with Delphi 11.3 CE + Synapse is the
++  acceptance gate for all of the above.
+diff --git a/source/Changelog.txt b/source/Changelog.txt
+index 6fb0342..57f19fe 100644
+--- a/source/Changelog.txt
++++ b/source/Changelog.txt
+@@ -28,6 +28,27 @@
+  - В раздел настроек "Фильтр" добавлен "Быстрый поиск" стран по ID и названию
+  - Исправлено мерцание интерфейса при нажатии кнопки Alt внутри программы
+  - Добавлен поиск Tor и транспортов во всех основных каталогах программы
++ - Исправлено определение BOM-заголовка UTF-8 (CheckFileEncoding): проверка не срабатывала и могла приводить к переполнению буфера
++ - Исправлено сохранение настроек пунктов меню: SetSettings для TMenuItem использовал неверный префикс имени
++ - Исправлено отбрасывание завершающей точки в именах хостов (ExtractDomain)
++ - Исправлено определение имени хоста в .exit-адресах (TryParseTarget)
++ - Добавлена проверка длины строки в ValidHash
++ - Добавлено ограничение индекса единиц измерения в BytesFormat
++ - Исправлена инициализация PROCESS_INFORMATION и закрытие дескрипторов в ExecuteProcess при ошибке запуска
++ - Добавлена защита от чтения усечённых PE-файлов в GetPeData
++ - Добавлена защита от чтения пустого файла в FileGetString
++ - Добавлена проверка имени файла в DeleteFiles
++ - Добавлена проверка входных данных в IpToMask
++ - Исправлен StrToHex для символов с кодом больше 255
++ - Добавлена возможность блокировки текущей цепочки (пункт меню "Блокировать текущую цепочку")
++ - Настройка "Менять цепочку существующую более чем" теперь действительно используется программой: неиспользуемая цепочка закрывается по истечении указанного срока (активные соединения не прерываются, при включённой блокировке цепочки не меняется)
++ - Добавлена подсказка с пояснением настройки "Менять цепочку существующую более чем"
++ - Кнопка "Сменить цепочку" теперь работает независимо от того, включён ли встроенный прокси
++ - Добавлено сохранение интервала автоматической смены цепочки при применении настроек
++ - Исправлено сравнение типов данных CIDR-диапазонов в ClearRouters при удалении узлов из списков
++ - Добавлена загрузка списка мостов из файла по ссылке (пункт меню "Загрузить мосты из файла по ссылке..."), Tor перезапускается только если список изменился
++ - Добавлен персидский (фарси) перевод программы
++ - Добавлены сетевые параметры в контекстное меню трея: изоляция потоков по назначению (IsolateDestAddr/IsolateDestPort) и автоматическое сопоставление адресов .onion (AutomapHostsOnResolve)
+ 
+ 2.3.12.20:
+ 
+diff --git a/source/Functions.pas b/source/Functions.pas
+index fccfe37..616e2ee 100644
+--- a/source/Functions.pas
++++ b/source/Functions.pas
+@@ -1550,6 +1550,8 @@ begin
+     Bytes := Bytes / 1024;
+     inc(i);
+   end;
++  if i > High(Prefixes) then
++    i := High(Prefixes);
+   Result := FloatToStrF(Bytes, ffFixed, 4, 1) + ' ' + Prefixes[i];
+ end;
+ 
+@@ -1617,7 +1619,7 @@ begin
+   for i := 1 to Length(Value) do
+   begin
+     c := Value[i];
+-    Result := Result + IntToHex(Integer(c), 2); ;
++    Result := Result + IntToHex(Ord(c) and $FF, 2);
+   end;
+ end;
+ 
+@@ -1686,8 +1688,11 @@ begin
+     try
+       Reset(F);
+       FSize := FileSize(F);
+-      SetLength(Buf, FSize);
+-      BlockRead(F, Buf[0], FSize);
++      if FSize > 0 then
++      begin
++        SetLength(Buf, FSize);
++        BlockRead(F, Buf[0], FSize);
++      end;
+     finally
+       Closefile(F);
+     end;
+@@ -1784,6 +1789,7 @@ begin
+   CreationFlags := CREATE_SUSPENDED;
+   ErrorMode := SetErrorMode(SEM_FAILCRITICALERRORS);
+   SetErrorMode(ErrorMode or SEM_FAILCRITICALERRORS);
++  FillChar(PI, SizeOf(PI), 0);
+   if CreateProcess(nil, PWideChar(CmdLine), nil, nil, True, CreationFlags, nil, nil, SI, PI) then
+   begin
+     if JobHandle <> 0 then
+@@ -1793,11 +1799,16 @@ begin
+       Result.hStdOutput := hStdOutRead;
+     Result.hProcess := PI.hProcess;
+     Result.ProcessID := PI.dwProcessId;
++    CloseHandle(PI.hThread);
++  end
++  else
++  begin
++    if pfReadStdOut in Flags then
++      CloseHandle(hStdOutRead);
+   end;
+   SetErrorMode(0);
+   if pfReadStdOut in Flags then
+     CloseHandle(hStdOutWrite);
+-  CloseHandle(PI.hThread);
+ end;
+ 
+ function RandomString(StrLen: Integer): string;
+@@ -1912,7 +1923,7 @@ begin
+   try
+     if FindFirst(ExpandFileName(FileMask), faAnyFile, SearchRec) = 0 then
+     repeat
+-      if (SearchRec.Name[1] <> '.') and (SearchRec.Attr and faDirectory <> faDirectory) then
++      if (SearchRec.Name <> '') and (SearchRec.Name[1] <> '.') and (SearchRec.Attr and faDirectory <> faDirectory) then
+       begin
+         if (TimeOffset = 0) or (CurrentDate >= DateTimeToUnix(SearchRec.TimeStamp) + TimeOffset) then
+           DeleteFile(ExtractFilePath(FileMask) + SearchRec.Name);
+@@ -2047,7 +2058,7 @@ end;
+ 
+ procedure SetSettings(const Section: string; MenuControl: TMenuItem; ini: TMemIniFile);
+ begin
+-  ini.WriteBool(Section, StringReplace(MenuControl.Name, 'cb', '', [rfIgnoreCase]), MenuControl.Checked);
++  ini.WriteBool(Section, StringReplace(MenuControl.Name, 'mi', '', [rfIgnoreCase]), MenuControl.Checked);
+ end;
+ 
+ procedure SetSettings(const Section, Ident, Value: string; ini: TMemIniFile; SaveTor: Boolean = False);
+@@ -3209,7 +3220,8 @@ procedure CheckFileEncoding(const FileName, BackupFile: string);
+ var
+   AStream: TFileStream;
+   Options: TStringList;
+-  Hdr: string;
++  BOM: array[0..2] of Byte;
++  HasBOM: Boolean;
+ begin
+   if not FileExists(FileName) then
+   begin
+@@ -3221,20 +3233,17 @@ begin
+       Flush(FileName);
+     end;
+   end;
+-  Hdr := '';
++  HasBOM := False;
+   AStream := TFileStream.Create(FileName, fmOpenRead);
+   try
+-    AStream.Seek(0,soFromBeginning);
+-    SetLength(Hdr, 2);
+-    if AStream.Size > 2 then
+-    begin
+-      AStream.ReadBuffer(Hdr[1], 3);
+-      if (StrToHex(Hdr) = 'BBEFBF') and (AStream.Size <> 3) then
+-        Exit;
+-    end;
++    AStream.Seek(0, soFromBeginning);
++    HasBOM := (AStream.Size > 3) and (AStream.Read(BOM, 3) = 3) and
++      (BOM[0] = $EF) and (BOM[1] = $BB) and (BOM[2] = $BF);
+   finally
+     AStream.Free;
+   end;
++  if HasBOM then
++    Exit;
+   Options := TStringList.Create;
+   try
+     Options.LoadFromFile(FileName);
+@@ -3660,9 +3669,8 @@ begin
+         SetLength(Result, Pred(Search));
+     Result := RemoveBrackets(Result, btSquare);
+   end;
+-  Search := Pos('.$', Result);
+-  if Search > 0 then
+-    SetLength(Result, Pred(Search));
++  if (Result <> '') and (Result[Length(Result)] = '.') then
++    SetLength(Result, Length(Result) - 1);
+ end;
+ 
+ function GetAddressFromSocket(const SocketStr: string; UseFormatHost: Boolean = False): string;
+@@ -3801,6 +3809,8 @@ function ValidHash(const HashStr: string; HashLength: Integer): Boolean;
+ var
+   i: Integer;
+ begin
++  if Length(HashStr) < HashLength then
++    Exit(False);
+   for i := 1 to HashLength do
+   begin
+     case HashStr[i] of
+@@ -3867,7 +3877,7 @@ var
+   Octets: array[0..3] of Byte;
+   CurrentValue: Integer;
+ begin
+-  if IpStr = '' then
++  if (IpStr = '') or (Mask > 32) or not IsIPv4(IpStr) then
+     Exit('');
+ 
+   OctetIdx := 0;
+@@ -3914,7 +3924,6 @@ begin
+       Octets[3] := Octets[3] and (256 - (1 shl (32 - Mask)));
+     end;
+   end;
+-  SetLength(Result, 15 + Length(IntToStr(Mask)));
+   Result := IntToStr(Octets[0]) + '.' + IntToStr(Octets[1]) + '.' +
+             IntToStr(Octets[2]) + '.' + IntToStr(Octets[3]) + '/' + IntToStr(Mask);
+ end;
+@@ -4443,10 +4452,10 @@ begin
+     begin
+       Target.TargetType := ttExit;
+       Target.Hash := Copy(TargetStr, ExitIndex - 40, 40);
+-      if Pos('.$', TargetStr) = 0 then
++      if (ExitIndex > 41) and (TargetStr[ExitIndex - 41] = '.') then
+         Target.Hostname := Copy(TargetStr, 1, ExitIndex - 42)
+       else
+-        Target.Hostname := Copy(TargetStr, 1, ExitIndex - 43);
++        Target.Hostname := Copy(TargetStr, 1, ExitIndex - 41);
+     end
+     else
+     begin
+@@ -4876,6 +4885,7 @@ var
+   DosHeader: IMAGE_DOS_HEADER;
+   PeHeader: IMAGE_FILE_HEADER;
+   OptHeader: IMAGE_OPTIONAL_HEADER;
++  FileSize: Int64;
+ begin
+   Data.Bits := 0;
+   Data.CheckSum := 0;
+@@ -4884,9 +4894,15 @@ begin
+   Data.IsDLL := False;
+   fs := TFilestream.Create(FileName, fmOpenread or fmShareDenyNone);
+   try
++    FileSize := fs.Size;
++    if FileSize < SizeOf(DosHeader) then
++      Exit;
+     fs.Read(DosHeader, SizeOf(DosHeader));
+     if DosHeader.e_magic <> IMAGE_DOS_SIGNATURE then
+       Exit;
++    if (DosHeader._lfanew < 0) or
++       (FileSize < Int64(DosHeader._lfanew) + SizeOf(NtSignature) + SizeOf(PeHeader)) then
++      Exit;
+     fs.Seek(DosHeader._lfanew, soFromBeginning);
+     fs.Read(NtSignature, SizeOf(NtSignature));
+     if NtSignature <> IMAGE_NT_SIGNATURE then
+@@ -4895,6 +4911,8 @@ begin
+     Data.IsDLL := PeHeader.Characteristics and IMAGE_FILE_DLL <> 0;
+     if PeHeader.SizeOfOptionalHeader > 0 then
+     begin
++      if FileSize < fs.Position + SizeOf(OptHeader) then
++        Exit;
+       fs.Read(OptHeader, SizeOf(OptHeader));
+       Data.CheckSum := OptHeader.CheckSum;
+       Data.MajorOSVersion := OptHeader.MajorOperatingSystemVersion;
+diff --git a/source/Languages.pas b/source/Languages.pas
+index 1bd0ee7..b3e1f78 100644
+--- a/source/Languages.pas
++++ b/source/Languages.pas
+@@ -539,6 +539,19 @@ begin
+     LoadStr('703', 'Не использовать,Хэш,IP-адрес,CIDR /24,CIDR /16,CIDR /8,Страна');
+     LoadLns('705', 'Загружаемый профиль был создан в более новой версии программы и не может быть загружен в более старой.\n\nПрофиль: %s\nПуть: %s\n\nВерсия профиля:\n - текущая: %d\n - требуется: %d и ниже\n\nОбновите программу до более новой версии!');
+     LoadStr('707', 'Исполняемые файлы|*.exe|Все файлы|*.*');
++    LoadStr('708', 'Блокировать текущую цепочку');
++    LoadStr('709', 'Текущая цепочка заблокирована');
++    LoadStr('710', 'Tor перестаёт использовать цепочку для новых соединений, если она существует дольше этого срока. Активные соединения не прерываются. Цепочка меняется автоматически, только когда она не используется. Чтобы сохранить текущую цепочку, используйте пункт «Блокировать текущую цепочку»');
++    LoadStr('711', 'Загрузить мосты из файла по ссылке...');
++    LoadStr('712', 'Список мостов');
++    LoadStr('713', 'Ссылка на файл со списком мостов:');
++    LoadStr('714', 'Загружено мостов: %d. Список обновлён');
++    LoadStr('715', 'Не удалось загрузить список мостов (HTTP %d)');
++    LoadStr('716', 'Список мостов не изменился');
++    LoadStr('717', 'В загруженном файле не найдено ни одного моста');
++    LoadStr('718', 'Сетевые параметры');
++    LoadStr('719', 'Изолировать потоки по назначению (отдельная цепочка на сайт)');
++    LoadStr('720', 'Автоматически сопоставлять адреса .onion для приложений');
+ 
+     TranslateArray(FilterHeader, Load('233'), DEFAULT_HEADER_FILTER);
+     TranslateArray(RoutersHeader, Load('320'), DEFAULT_HEADER_ROUTERS);
+@@ -610,6 +623,7 @@ begin
+ 
+     Tcp.gbOptions.Caption := Load('410', 'Основные');
+     Tcp.lbMaxCircuitDirtiness.Caption := Load('124', 'Менять цепочку существующую более чем');
++    Tcp.lbMaxCircuitDirtiness.Hint := Load('710', 'Tor перестаёт использовать цепочку для новых соединений, если она существует дольше этого срока. Активные соединения не прерываются. Цепочка меняется автоматически, только когда она не используется. Чтобы сохранить текущую цепочку, используйте пункт «Блокировать текущую цепочку»');
+     Tcp.lbNewCircuitPeriod.Caption := Load('125', 'Интервал между попытками построить цепочку');
+     Tcp.lbCircuitBuildTimeout.Caption := Load('126', 'Макс. время на построение цепочки');
+     Tcp.lbMaxClientCircuitsPending.Caption := Load('317', 'Количество ожидающих цепочек клиента');
+@@ -1070,6 +1084,12 @@ begin
+     Tcp.miFilterExtractData.Caption := TransStr('669');
+ 
+     Tcp.miChangeCircuit.Caption := TransStr('103');
++    Tcp.miLockCircuit.Caption := TransStr('708');
++    Tcp.miLockCircuit.Hint := TransStr('709');
++    Tcp.miGetBridgesUrl.Caption := TransStr('711');
++    Tcp.miNetworkOptions.Caption := TransStr('718');
++    Tcp.miIsolateDest.Caption := TransStr('719');
++    Tcp.miAutomapHosts.Caption := TransStr('720');
+     Tcp.miShowStatus.Caption := TransStr('282');
+     Tcp.miShowOptions.Caption := TransStr('107');
+     Tcp.miShowLog.Caption := TransStr('108');
+diff --git a/source/Main.pas b/source/Main.pas
+index 1ce5fb9..69b4e97 100644
+--- a/source/Main.pas
++++ b/source/Main.pas
+@@ -128,6 +128,18 @@ type
+     procedure Execute; override;
+   end;
+ 
++  TBridgeListDownloadThread = class(TThread)
++  private
++    FUrl, FBody: string;
++    FSuccess: Boolean;
++    FResultCode: Integer;
++    procedure UpdateResult;
++  protected
++    procedure Execute; override;
++  public
++    constructor Create(const AUrl: string);
++  end;
++
+   TDNSSendThread = class(TThread)
+   private
+     Data: string;
+@@ -236,6 +248,7 @@ type
+     miOpenFileLog: TMenuItem;
+     miDelimiter6: TMenuItem;
+     miChangeCircuit: TMenuItem;
++    miLockCircuit: TMenuItem;
+     mnChangeCircuit: TPopupMenu;
+     miDelimiter5: TMenuItem;
+     mnFilter: TPopupMenu;
+@@ -622,6 +635,10 @@ type
+     miDelimiter35: TMenuItem;
+     miGetBridgesSite: TMenuItem;
+     miGetBridgesEmail: TMenuItem;
++    miGetBridgesUrl: TMenuItem;
++    miNetworkOptions: TMenuItem;
++    miIsolateDest: TMenuItem;
++    miAutomapHosts: TMenuItem;
+     miDelimiter36: TMenuItem;
+     miDestroyExitCircuits: TMenuItem;
+     miCircuitsUpdateSpeed: TMenuItem;
+@@ -1268,6 +1285,7 @@ type
+     procedure UpdateTrayIcon;
+     procedure UpdateConnectProgress(Value: Integer);
+     procedure UpdateConnectControls;
++    procedure UpdateLockCircuitControls;
+     procedure SetSortMenuData(aSg: TStringGrid);
+     procedure SetCustomFilterStyle(CustomFilterID: Integer);
+     procedure ResetGuards(GuardType: TGuardType);
+@@ -1380,6 +1398,7 @@ type
+     procedure MetricsInfo(Sender: TObject);
+     procedure miAutoClearClick(Sender: TObject);
+     procedure miChangeCircuitClick(Sender: TObject);
++    procedure miLockCircuitClick(Sender: TObject);
+     procedure miClearDNSCacheClick(Sender: TObject);
+     procedure miExitClick(Sender: TObject);
+     procedure miHsDeleteClick(Sender: TObject);
+@@ -1530,6 +1549,12 @@ type
+     procedure sbShowOptionsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+     procedure miGetBridgesSiteClick(Sender: TObject);
+     procedure miGetBridgesEmailClick(Sender: TObject);
++    procedure miGetBridgesUrlClick(Sender: TObject);
++    procedure miIsolateDestClick(Sender: TObject);
++    procedure miAutomapHostsClick(Sender: TObject);
++    procedure SaveNetworkOptions(var ini: TMemIniFile);
++    procedure UpdateNetworkOptionsControls;
++    procedure HandleBridgeListDownload(Success: Boolean; ResultCode: Integer; const Body: string);
+     procedure miDestroyExitCircuitsClick(Sender: TObject);
+     procedure miCircuitsUpdateNowClick(Sender: TObject);
+     procedure sgStreamsInfoDrawCell(Sender: TObject; ACol, ARow: Integer; Rect: TRect; State: TGridDrawState);
+@@ -1759,7 +1784,8 @@ var
+   OptionsLocked, OptionsChanged, ShowNodesChanged, Connected, AlreadyStarted, SearchFirst, StopScan, LogHasSel: Boolean;
+   ConsensusUpdated, FilterUpdated, RoutersUpdated, ExcludeUpdated, OpenDNSUpdated, LanguageUpdated,
+   ReachableAddressesUpdated, BridgesUpdated, BridgesRecalculate, BridgesFileUpdated, BridgesFileNeedSave, BridgesFileIsCompat: Boolean;
+-  SelectExitCircuit, TotalsNeedSave: Boolean;
++  SelectExitCircuit, TotalsNeedSave, LockCircuit: Boolean;
++  IsolateDest, AutomapHosts: Boolean;
+   SupportVanguardsLite, SupportBridgesTesting, SupportConflux, SupportCircuitPadding: Boolean;
+   FallbackDirsRecalculate, FallbackDirsUpdated, ServerTransportOptionsUpdated: Boolean;
+   Scale: Real;
+@@ -2095,6 +2121,61 @@ begin
+   end;
+ end;
+ 
++constructor TBridgeListDownloadThread.Create(const AUrl: string);
++begin
++  inherited Create(True);
++  FUrl := AUrl;
++  FreeOnTerminate := True;
++  Priority := tpNormal;
++end;
++
++procedure TBridgeListDownloadThread.UpdateResult;
++begin
++  Tcp.HandleBridgeListDownload(FSuccess, FResultCode, FBody);
++end;
++
++procedure TBridgeListDownloadThread.Execute;
++var
++  Http: THTTPSend;
++  UseSocks, SocksEnabled: Boolean;
++begin
++  FSuccess := False;
++  FResultCode := 0;
++  FBody := '';
++  SocksEnabled := UsedProxyType in [ptSocks, ptBoth];
++  if Tcp.miCheckIpProxyAuto.Checked then
++  begin
++    if Circuit = '' then
++      UseSocks := SocksEnabled
++    else
++      UseSocks := LastUserStreamProtocol in [SOCKS4, SOCKS5];
++  end
++  else
++    UseSocks := SocksEnabled and Tcp.miCheckIpProxySocks.Checked;
++  Http := THTTPSend.Create;
++  try
++    if UseSocks then
++    begin
++      Http.Sock.SocksType := ST_Socks5;
++      Http.Sock.SocksIP := GetHost(Tcp.cbxSOCKSHost.Text);
++      Http.Sock.SocksPort := IntToStr(Tcp.udSOCKSPort.Position);
++    end
++    else
++    begin
++      Http.ProxyHost := GetHost(Tcp.cbxHTTPTunnelHost.Text);
++      Http.ProxyPort := IntToStr(Tcp.udHTTPTunnelPort.Position);
++    end;
++    Http.Sock.Timeout := 30000;
++    FSuccess := Http.HTTPMethod('GET', FUrl);
++    FResultCode := Http.ResultCode;
++    if FSuccess then
++      FBody := Http.ResultString;
++  finally
++    Http.Free;
++  end;
++  Synchronize(UpdateResult);
++end;
++
+ procedure TScanItemThread.Execute;
+ var
+   DataValue: Integer;
+@@ -6127,6 +6208,7 @@ begin
+   miSwitchTor.Caption := btnSwitchTor.Caption;
+   miSwitchTor.ImageIndex := ConnectState;
+   UpdateTrayIcon;
++  UpdateLockCircuitControls;
+ end;
+ 
+ procedure TTcp.StopTor(SkipMessages: Boolean = False);
+@@ -8295,7 +8377,12 @@ begin
+   CheckSimilarPorts;
+   ParamStr := StringReplace(PortControl.Name, 'ud', '', [rfIgnoreCase]);
+   if EnabledControl.Checked then
+-    SetTorConfig(ParamStr, FormatHost(HostControl.Text) + ':' + IntToStr(PortControl.Position))
++  begin
++    Host := FormatHost(HostControl.Text) + ':' + IntToStr(PortControl.Position);
++    if IsolateDest and SameText(ParamStr, 'SOCKSPort') then
++      Host := Host + ' IsolateDestAddr IsolateDestPort';
++    SetTorConfig(ParamStr, Host);
++  end
+   else
+     DeleteTorConfig([ParamStr]);
+   SetSettings('Network', EnabledControl, ini);
+@@ -8591,6 +8678,10 @@ begin
+     GetSettings('Circuits', miHideCircuitsWithoutStreams, ini, False);
+     GetSettings('Circuits', miAlwaysShowExitCircuit, ini);
+     GetSettings('Circuits', miSelectExitCircuitWhenItChanges, ini);
++    LockCircuit := GetSettings('Circuits', 'LockCircuit', False, ini);
++    IsolateDest := GetSettings('Network', 'IsolateDest', False, ini);
++    AutomapHosts := GetSettings('Network', 'AutomapHosts', False, ini);
++    UpdateNetworkOptionsControls;
+     GetSettings('Circuits', miShowCircuitsTraffic, ini);
+     GetSettings('Circuits', miShowStreamsTraffic, ini);
+     GetSettings('Circuits', miShowStreamsInfo, ini);
+@@ -8774,6 +8865,7 @@ begin
+     miCheckIpProxyType.Items[GetIntDef(GetSettings('Network', 'CheckIpProxyType', 0, ini), 0, 0, 2)].Checked := True;
+     SaveProxyPorts(udSOCKSPort, cbxSOCKSHost, cbUseSOCKS, ini, True);
+     SaveProxyPorts(udHttpTunnelPort, cbxHttpTunnelHost, cbUseHTTPTunnel, ini, True);
++    SaveNetworkOptions(ini);
+     UpdateUsedProxyTypes(ini);
+ 
+     if ini.SectionExists('Transports') then
+@@ -9989,6 +10081,7 @@ begin
+ 
+     SetSettings('Main', udControlPort, ini, True);
+     SetSettings('Main', udMaxCircuitDirtiness, ini, True);
++    tmUpdateIp.Interval := udMaxCircuitDirtiness.Position * 1000;
+     SetSettings('Main', udNewCircuitPeriod, ini, True);
+     SetSettings('Main', udSocksTimeout, ini, True);
+     SetSettings('Main', udCircuitBuildTimeout, ini, True);
+@@ -10001,6 +10094,7 @@ begin
+     UpdateUsedProxyTypes(ini);
+     SaveProxyPorts(udSOCKSPort, cbxSOCKSHost, cbUseSOCKS, ini, False);
+     SaveProxyPorts(udHttpTunnelPort, cbxHttpTunnelHost, cbUseHTTPTunnel, ini, False);
++    SaveNetworkOptions(ini);
+ 
+     SaveReachableAddresses(ini);
+     SaveProxyData(ini);
+@@ -10119,6 +10213,7 @@ begin
+ 
+     SetSettings('Filter', cbxFilterMode, ini);
+     SetSettings('Filter', miReplaceDisabledFavoritesWithCountries, ini);
++    SetSettings('Circuits', 'LockCircuit', LockCircuit, ini);
+ 
+     SetSettings('Status', 'TotalDL', TotalDL, ini);
+     SetSettings('Status', 'TotalUL', TotalUL, ini);
+@@ -10264,7 +10359,7 @@ begin
+     for i := 0 to High(IPv4Cidrs) do
+     begin
+       Data := IPv4Cidrs[i].Value - ExcludeData;
+-      if Data <> Item.Value then
++      if Data <> IPv4Cidrs[i].Value then
+         IPv4CidrNodes.AddOrSetCIDR(IPv4Cidrs[i].Cidr, Data);
+     end;
+   end;
+@@ -13459,6 +13554,65 @@ begin
+   end;
+ end;
+ 
++procedure TTcp.HandleBridgeListDownload(Success: Boolean; ResultCode: Integer; const Body: string);
++var
++  ls, NewList: TStringList;
++  ini: TMemIniFile;
++  i, HashValue, OldHash: Integer;
++begin
++  if Assigned(miGetBridgesUrl) then
++    miGetBridgesUrl.Enabled := True;
++  if not Success then
++  begin
++    ShowBalloon(Format(TransStr('715'), [ResultCode]));
++    Exit;
++  end;
++  NewList := TStringList.Create;
++  ls := TStringList.Create;
++  try
++    ls.Text := Body;
++    for i := 0 to ls.Count - 1 do
++    begin
++      ls[i] := Trim(ls[i]);
++      if ls[i].StartsWith('Bridge ', True) then
++        ls[i] := Copy(ls[i], 8);
++      if ValidBridge(ls[i]) then
++        NewList.Append(ls[i]);
++    end;
++    if NewList.Count = 0 then
++    begin
++      ShowBalloon(TransStr('717'));
++      Exit;
++    end;
++    HashValue := THashBobJenkins.GetHashValue(NewList.Text);
++    ini := TMemIniFile.Create(UserConfigFile, TEncoding.UTF8);
++    try
++      OldHash := GetSettings('Network', 'BridgesUrlHash', -1, ini);
++      if HashValue = OldHash then
++      begin
++        ShowBalloon(TransStr('716'));
++        Exit;
++      end;
++      LastBridgesHash := HashValue;
++      meBridges.SetTextData(NewList.Text);
++      BridgesUpdated := True;
++      SaveBridgesData(ini);
++      SetSettings('Network', 'BridgesUrlHash', HashValue, ini);
++    finally
++      UpdateConfigFile(ini);
++      ini.Free;
++    end;
++    ShowBalloon(Format(TransStr('714'), [NewList.Count]));
++    if ConnectState <> 0 then
++      RestartTor(1)
++    else
++      EnableOptionButtons;
++  finally
++    ls.Free;
++    NewList.Free;
++  end;
++end;
++
+ procedure TTcp.CheckBridgesUpdateState;
+ var
+   ls: TStringList;
+@@ -17595,9 +17749,15 @@ end;
+ 
+ procedure TTcp.ChangeCircuit(DirectClick: Boolean = True);
+ begin
++  if LockCircuit then
++  begin
++    if DirectClick then
++      ShowBalloon(TransStr('709'));
++    Exit;
++  end;
+   if CheckSplitButton(btnChangeCircuit, DirectClick) then
+     Exit;
+-  if (UsedProxyType <> ptNone) and (ConnectState = 2) and (Circuit <> '') then
++  if (ConnectState = 2) and (Circuit <> '') then
+   begin
+     if DirectClick then
+       btnChangeCircuit.Enabled := False;
+@@ -17654,6 +17814,30 @@ begin
+   ChangeCircuit(False)
+ end;
+ 
++procedure TTcp.miLockCircuitClick(Sender: TObject);
++begin
++  LockCircuit := not LockCircuit;
++  SetConfigBoolean('Circuits', 'LockCircuit', LockCircuit);
++  UpdateLockCircuitControls;
++  UpdateTrayHint;
++  if LockCircuit then
++    ShowBalloon(TransStr('709'));
++end;
++
++procedure TTcp.UpdateLockCircuitControls;
++begin
++  if not Assigned(miLockCircuit) then
++    Exit;
++  miLockCircuit.Checked := LockCircuit;
++  if LockCircuit then
++    miChangeCircuit.Enabled := False
++  else if ConnectState = 2 then
++  begin
++    btnChangeCircuit.Enabled := True;
++    miChangeCircuit.Enabled := True;
++  end;
++end;
++
+ procedure TTcp.SelectCheckIpProxy(Sender: TObject);
+ begin
+   TMenuItem(Sender).Checked := True;
+@@ -17878,6 +18062,77 @@ begin
+   ShellOpen(GetDefaultsValue('BridgesSite', BRIDGES_SITE) + Transport + IPv6);
+ end;
+ 
++procedure TTcp.miGetBridgesUrlClick(Sender: TObject);
++var
++  ini: TMemIniFile;
++  Url: string;
++  DownloadThread: TBridgeListDownloadThread;
++begin
++  if Assigned(miGetBridgesUrl) and not miGetBridgesUrl.Enabled then
++    Exit;
++  ini := TMemIniFile.Create(UserConfigFile, TEncoding.UTF8);
++  try
++    Url := Trim(GetSettings('Network', 'BridgesUrl', '', ini));
++  finally
++    ini.Free;
++  end;
++  Url := Trim(InputBox(TransStr('712'), TransStr('713'), Url));
++  if Url = '' then
++    Exit;
++  if not Url.StartsWith('http://', True) and not Url.StartsWith('https://', True) then
++    Url := 'https://' + Url;
++  SetConfigString('Network', 'BridgesUrl', Url);
++  if Assigned(miGetBridgesUrl) then
++    miGetBridgesUrl.Enabled := False;
++  DownloadThread := TBridgeListDownloadThread.Create(Url);
++  DownloadThread.Start;
++end;
++
++procedure TTcp.UpdateNetworkOptionsControls;
++begin
++  if not Assigned(miIsolateDest) then
++    Exit;
++  miIsolateDest.Checked := IsolateDest;
++  miAutomapHosts.Checked := AutomapHosts;
++end;
++
++procedure TTcp.SaveNetworkOptions(var ini: TMemIniFile);
++begin
++  SetSettings('Network', 'IsolateDest', IsolateDest, ini);
++  SetSettings('Network', 'AutomapHosts', AutomapHosts, ini);
++  if AutomapHosts then
++    SetTorConfig('AutomapHostsOnResolve', '1')
++  else
++    DeleteTorConfig(['AutomapHostsOnResolve']);
++end;
++
++procedure TTcp.miIsolateDestClick(Sender: TObject);
++var
++  DataStr: string;
++begin
++  IsolateDest := not IsolateDest;
++  SetConfigBoolean('Network', 'IsolateDest', IsolateDest);
++  if cbUseSOCKS.Checked then
++  begin
++    DataStr := FormatHost(cbxSOCKSHost.Text) + ':' + IntToStr(udSOCKSPort.Position);
++    if IsolateDest then
++      DataStr := DataStr + ' IsolateDestAddr IsolateDestPort';
++    SetTorConfig('SOCKSPort', DataStr);
++  end;
++  UpdateNetworkOptionsControls;
++end;
++
++procedure TTcp.miAutomapHostsClick(Sender: TObject);
++begin
++  AutomapHosts := not AutomapHosts;
++  SetConfigBoolean('Network', 'AutomapHosts', AutomapHosts);
++  if AutomapHosts then
++    SetTorConfig('AutomapHostsOnResolve', '1')
++  else
++    DeleteTorConfig(['AutomapHostsOnResolve']);
++  UpdateNetworkOptionsControls;
++end;
++
+ procedure TTcp.miGetBridgesTelegramClick(Sender: TObject);
+ var
+   Url: string;
+@@ -19968,6 +20223,26 @@ begin
+   lbFavoritesBridges.HelpKeyword := IntToStr(BRIDGES_ID);
+   lbFavoritesFallbackDirs.HelpKeyword := IntToStr(FALLBACK_DIR_ID);
+ 
++  miLockCircuit := TMenuItem.Create(Self);
++  miLockCircuit.AutoCheck := True;
++  miLockCircuit.OnClick := miLockCircuitClick;
++  mnChangeCircuit.Items.Add(miLockCircuit);
++
++  miGetBridgesUrl := TMenuItem.Create(Self);
++  miGetBridgesUrl.OnClick := miGetBridgesUrlClick;
++  miGetBridges.Items.Add(miGetBridgesUrl);
++
++  miNetworkOptions := TMenuItem.Create(Self);
++  miIsolateDest := TMenuItem.Create(Self);
++  miIsolateDest.AutoCheck := True;
++  miIsolateDest.OnClick := miIsolateDestClick;
++  miNetworkOptions.Add(miIsolateDest);
++  miAutomapHosts := TMenuItem.Create(Self);
++  miAutomapHosts.AutoCheck := True;
++  miAutomapHosts.OnClick := miAutomapHostsClick;
++  miNetworkOptions.Add(miAutomapHosts);
++  mnTray.Items.Insert(mnTray.Items.IndexOf(miDelimiter2), miNetworkOptions);
++
+   CheckFileEncoding(UserConfigFile, UserBackupFile);
+   GetTorVersion(True);
+ end;
+@@ -20367,6 +20642,8 @@ begin
+   begin
+     DataStr := TransStr('609') + COLONSPACE + TransStr('226') + BR;
+   end;
++  if LockCircuit then
++    DataStr := TransStr('709') + BR + DataStr;
+   tiTray.Hint := Format(TransStr('106'), [DataStr, Tcp.lbUserDir.Caption]);
+ end;
+ 
+@@ -20482,7 +20759,15 @@ begin
+ end;
+ 
+ procedure TTcp.tmUpdateIpTimer(Sender: TObject);
++var
++  CircuitInfo: TCircuitInfo;
+ begin
++  if not (LockCircuit or (ConnectState <> 2) or (Circuit = '')) and
++    not (CircuitsDic.TryGetValue(Circuit, CircuitInfo) and (CircuitInfo.Streams > 0)) then
++  begin
++    CloseCircuit(Circuit, False);
++    CheckCircuitExists(Circuit, True);
++  end;
+   SendDataThroughProxy;
+ end;
+ 
+diff --git a/source/Translations.ini b/source/Translations.ini
+index ab64067..06a67bd 100644
+--- a/source/Translations.ini
++++ b/source/Translations.ini
+@@ -610,6 +610,897 @@ UseDefaultCountries=1
+ 705=The profile being loaded was created in a newer version of the program and cannot be loaded in an older one.\n\nProfile: %s\nPath: %s\n\nProfile version:\n - current: %d\n - required: %d or lower\n\nUpdate the program to a newer version!
+ 706=Quick search
+ 707=Executable files|*.exe|All files|*.*
++708=Lock current circuit
++709=The current circuit is locked
++710=Tor stops using a circuit for new connections once it has been in use this long. Active connections are not interrupted. The circuit is rotated automatically only while it is idle. Use "Lock current circuit" to keep the current circuit.
++711=Download bridges from a file by link...
++712=Bridge list
++713=Link to the bridge list file:
++714=Downloaded bridges: %d. List updated
++715=Failed to download the bridge list (HTTP %d)
++716=The bridge list has not changed
++717=No bridges found in the downloaded file
++718=Network options
++719=Isolate streams by destination (a separate circuit per site)
++720=Automap .onion addresses for applications
++
++[فارسی]
++Locale=1065
++Translator=Persian translation (فارسی)
++UseDefaultCountries=0
++100=شروع
++101=در حال شروع...
++102=توقف
++103=تغییر\nمدار
++104=پیش‌فرض
++105=پنل کنترل Tor
++106=%sپروفایل: %s
++107=تنظیمات
++108=گزارش
++109=دریافت نشده
++110=مشخص نیست
++111=در حال دریافت...
++112=در حال تعیین...
++113=نشانی IP
++114=کشور
++115=اعمال
++116=انصراف
++117=ایجاد..
++118=عمومی
++119=شبکه
++120=فیلتر
++121=سرور
++122=سرویس پنهان
++123=سایر
++124=تغییر مداری که بیش از این مدت وجود دارد
++125=فاصلهٔ بین تلاش‌ها برای ساخت مدار
++126=حداکثر زمان ساخت مدار
++127=درگاه
++128=احراز هویت
++129=پروندهٔ کوکی، رمز عبور
++130=رمز عبور
++131=تولید رمز عبور تصادفی
++132=زبان
++133=میان‌بر برنامه روی دسکتاپ با پروفایل جدید
++134=پروفایل
++135=ثانیه، ثانیه، ثانیه، ثانیه
++136=انتخاب خودکار مهلت ساخت مدار
++137=ساخت مدار از گره‌های یک زیرشبکه ممنوع
++138=انجام عملیات کمتر روی دیسک
++139=اتصال هنگام راه‌اندازی برنامه
++140=راه‌اندازی مجدد هنگام از دست رفتن اتصال با کلاینت
++141=کوچک کردن در سینی هنگام رویداد
++142=غیرفعال، همهٔ رویدادها، بستن پنجره، راه‌اندازی برنامه
++143=نمایش پیام‌های بازشو
++144=فقط وقتی برنامه کوچک شده است
++145=همیشه روی همهٔ پنجره‌ها
++146=تبدیل به هش فعال است
++147=فایروال من اجازهٔ اتصال فقط به این درگاه‌ها را می‌دهد
++148=درگاه‌های مجاز
++149=پارامترهای پروکسی‌های داخلی
++150=من برای اتصال به اینترنت از پروکسی استفاده می‌کنم
++151=نوع
++152=میزبان
++153=درگاه
++154=کاربر
++155=استفاده از پل‌ها
++156=ورود رمز عبور
++157=مقادیر یا بازه‌های جدا‌شده با ویرگول
++158=نشانی IP یا نام میزبان
++159=اختیاری
++160=پیمایش به بالا هنگام مرتب‌سازی
++161=پیکربندی فعلی اوانگاردها برای سرویس‌های پنهان حداقل %d گره ورودی دلخواه را لازم دارد (یافت‌شده: %d). \n\nمشکل را برطرف کرده و به ذخیرهٔ تنظیمات ادامه دهید؟
++162=حالت
++163=پنهان کردن کشورهای استفاده‌نشده
++164=این عملیات نیاز به راه‌اندازی مجدد Tor دارد
++165=بدون فیلتر، کشورهای انتخابی، گره‌های دلخواه
++166=حالت کاری
++167=نام مستعار
++168=اطلاعات تماس
++169=نوع پل
++170=سیاست خروج
++171=سرور
++172=تقسیم ترافیک: استفاده‌شده
++173=ترانسپورت
++174=محدود کردن مصرف حافظه
++175=حداکثر
++176=محدود کردن سرعت
++177=محدود کردن مصرف CPU
++178=حداکثر هسته‌ها
++179=میانگین
++180=ث
++181=بررسی بازپخش درگاه
++182=تلاش برای پیکربندی خودکار بازپخش درگاه
++183=انتشار سرور در فهرست رله‌ها
++184=تقسیم ترافیک: استفاده‌نشده
++185=جمع‌آوری آمار درخواست‌های فهرست
++186=جمع‌آوری آمار نقش شما به‌عنوان فهرست سرویس پنهان
++187=اجازهٔ ترافیک IPv6 برای خروج
++188=نام رلهٔ شما
++189=نشانی ایمیل
++190=نام
++191=نام فهرست
++192=محدود کردن تعداد اتصالات
++193=اتصالات در هر مدار
++194=نسخهٔ پروتکل
++195=نقاط معرفی
++196=فقط با پشتیبانی Conflux
++197=دقیقه، دقیقه، دقیقه، دقیقه
++198=سرویس
++199=وضعیت
++200=درگاه مجازی
++201=ذخیرهٔ گره خروجی برای میزبان‌های مشخص
++202=تغییر پس از انقضا
++203=مجموع
++204=هشدار! غیرفعال کردن حافظهٔ پنهان سرعت سرور را بالا می‌برد، اما سرور شما هرگز گارد نخواهد شد. ادامه می‌دهید؟
++205=غیرفعال، رله، رلهٔ خروجی، پل
++206=معمولی (vanilla)
++207=پیش‌فرض، کاهش‌یافته، سفارشی
++208=\n  برای افزودن نشانی‌ها اینجا را کلیک کنید\n\n  مثال‌ها:\n\n        Ip: 8.8.8.8\n      سایت: metrics.torproject.org\n     دامنه:.torproject.org\n       همه:.
++209=\n  برای افزودن گره‌ها اینجا را کلیک کنید\n\n  مثال‌ها:\n\n        Ip: 8.8.8.8\n      CIDR: 8.8.8.8/24\n    کشور: RU,DE,US,..\n      هش: ABCD1234CDEF5..
++210=\n  برای افزودن پل‌ها اینجا را کلیک کنید\n\n  مثال‌ها:\n\n           8.8.8.8:443\n           8.8.8.8:443 ABCD1234CDEF5..\n     obfs4 8.8.8.8:443 ABCD1234CDEF5.. cert=.. iat-mode=..\n   conjure 8.8.8.8:443 url=..%s
++211=سرعت
++212=دریافت
++213=ارسال
++214=دریافت‌شده
++215=ارسال‌شده
++216=سرور
++217=نشانی خارجی
++218=اثر انگشت
++219=نشانی پل
++220=نمودار سرعت
++221=تاریخ ایجاد
++222=اطلاعات
++223=نسخهٔ کلاینت
++224=پروفایل
++225=پروکسی SOCKS
++226=غیرفعال
++227=باز کردن پوشهٔ پروفایل
++228=رونوشت به حافظهٔ موقت
++229=مجموع در هر نشست
++230=نام، نسخه، نقاط معرفی، اتصالات
++231=رابط، درگاه، درگاه مجازی
++232=نام مستعار، نشانی IPv4، ، کشور، نشانی IPv6، وزن، Ping
++233=ID، ، کشور، مجموع، گارد، خروجی، پل، زنده، ∑ Ping
++234=B,KB,MB,GB,TB,PB,EB
++235=اطلاعات
++236=خطا در پردازش پروندهٔ پیکربندی torrc، جزئیات را در گزارش ببینید
++237=اتصال به شبکهٔ Tor متوقف شد، رمز عبور درگاه کنترل نادرست است!
++238=پروندهٔ اجرایی Tor اجرا نمی‌شود. شاید آن:\n\n - خراب باشد یا برنامهٔ Windows نباشد\n - برای نسخهٔ جدیدتری از Windows ساخته شده باشد\n - برنامهٔ ۶۴ بیتی باشد و سیستم‌عامل شما ۳۲ بیتی است
++239=پروندهٔ اجرایی Tor یافت نشد. Tor Windows Expert Bundle را دانلود کرده و در پوشهٔ برنامه باز کنید. اکنون به صفحهٔ دانلود برویم؟
++240=در حال اتصال به شبکهٔ Tor...
++241=شما از شبکهٔ Tor قطع شده‌اید
++242=هیچ دستگاهی با پشتیبانی از بازپخش درگاه یافت نشد
++243=نتیجه
++244=منبع، مقصد، نوع
++245=موفق
++246=هشدار
++247=خطا
++248=نام نمی‌تواند خالی باشد!
++249=این نام از قبل توسط سرویس دیگری استفاده شده است!
++250=فهرست درگاه‌ها
++251=باید حداقل یک درگاه اضافه کنید!
++252=این ترکیب رابط و درگاه‌ها از قبل وجود دارد!
++253=رمز عبور درگاه کنترل تغییر کرد
++254=خطا در بارگذاری قالب: پارامترها نادرست تنظیم شده‌اند!
++255=نمی‌توانید از نویسهٔ جداکنندهٔ " %s " استفاده کنید
++256=ذخیرهٔ قالب
++257=نام قالب را وارد کنید
++258=مدار تغییر کرد
++259=راه‌اندازی متوقف شد، درگاه‌های مشخص‌شده در تنظیمات برنامه از قبل در حال استفاده هستند!\n\nدرگاه‌های اشغالی: %s\n\nدرگاه‌ها را تصادفی کنید و به راه‌اندازی ادامه دهید؟
++260=مشخص نیست
++261=در حالت سرور نمی‌توانید از پل‌ها، پروکسی‌ها و درگاه‌های مجاز استفاده کنید!\n\nاین گزینه‌ها را غیرفعال کرده و به ذخیرهٔ تنظیمات ادامه دهید؟
++262=تأیید
++263=واقعاً می‌خواهید %s"%s" را حذف کنید؟
++264=همهٔ قالب‌ها
++265=ایجاد میان‌بر
++266=نام پروفایل را وارد کنید
++267=همهٔ سرویس‌ها
++268=واقعاً می‌خواهید اضافه کنید:\n\n%s\n\nبه فهرست "%s nodes"؟%s
++269=فقط از حروف لاتین و اعداد استفاده کنید
++270=و
++271=پروندهٔ پیکربندی Tor
++272=پنل ویرایش
++273=پوشهٔ سرویس
++274=رونوشت
++275=چسباندن
++276=برش
++277=انتخاب همه
++278=پاک‌کردن
++279=افزودن
++280=حذف
++281=دریافت اطلاعات
++282=وضعیت
++283=پاک‌کردن حافظهٔ DNS
++284=نوسازی
++285=تغییر فهرست گره‌ها
++286=انتخاب قالب
++287=مستثنی
++288=ورودی
++289=میانی
++290=خروجی
++291=دریافت پل‌ها
++292=نوشتن در پرونده
++293=پاک‌کردن در هر شروع
++294=پیمایش خودکار
++295=نوارهای پیمایش
++296=عمودی
++297=افقی
++298=هر دو
++299=خیر
++300=پیچش واژه‌ها
++301=پنهان کردن نشانی‌های شبکه
++302=سطح
++303=Debug,Info,Notice,Warning,Error
++304=محدود کردن تعداد خطوط
++305=صعودی
++306=نزولی
++307=غیرفعال
++308=باز کردن پروندهٔ گزارش
++309=آمار
++310=عملیات رله
++311=گارد
++312=خروجی
++313=مجموع بر اساس کشورها
++314=ذخیره
++315=بارگذاری
++316=همهٔ انتخاب‌شده‌ها
++317=تعداد مدارهای در انتظار کلاینت
++318=استفاده از گره‌های مستثنی برای ساخت مدارهای داخلی ممنوع
++319=خروجی
++320=نام مستعار، نشانی IPv4، ، کشور، نشانی IPv6، وزن، درگاه، نسخه، Ping، پرچم‌ها
++321=نمایش داده‌شده: %d از %d
++322=\n  فهرست هش‌هایی که خانوادهٔ شما را تعریف می‌کنند\n\n  مثال:\n\n         ABCD1234CDEF5..
++323=رله‌ها
++324=تنظیمات نادرست
++325=رفتن به صفحهٔ دانلود Tor
++326=تقسیم ترافیک بین دو مدار (Conflux)
++327=مدارها
++328=حالت فشرده
++329=مقصد، پرچم‌ها
++330=نشانی مقصد
++331=درخواست فهرست
++332=ترافیک داخلی
++333=ترافیک خروجی
++334=HS Client: درخواست فهرست
++335=HS Client: نقطهٔ معرفی
++336=HS Client: نقطهٔ ملاقات
++337=HS Service: درخواست فهرست
++338=HS Service: نقطهٔ معرفی
++339=HS Service: نقطهٔ ملاقات
++340=اوانگاردهای HS
++341=آزمایش سوگیری مسیر
++342=آزمایش دسترس‌پذیری
++343=پوشش زمان بستن
++344=اندازه‌گیری مهلت
++345=سایر مقاصد
++346=توجه! تغییر مکرر گره‌های گارد می‌تواند به مهاجمان کمک کند شما را شناسایی کنند. فقط در صورت ضرورت مطلق استفاده کنید. %sادامه می‌دهید؟
++347=(همهٔ کشورها)
++348=(انتخاب‌شده در فیلتر)
++349=مدارها: %d از %d
++350=اتصالات
++351=مقید به گره خروجی
++352=رهاسازی از گره خروجی
++353=دامنهٔ سراسری
++354=تنظیمات برنامه تغییر کرده‌اند! می‌خواهید تغییرات را اعمال کنید؟
++355=درباره..
++356=%s، نسخه: %s\n\n%s\n\n(کلاینت گرافیکی Windows برای Tor Expert Bundle)\n\n%s\n\nمی‌خواهید از صفحهٔ برنامه در GitHub بازدید کنید؟
++357=این برنامه نرم‌افزار آزاد است و تحت پروانهٔ MIT توزیع می‌شود.
++358=گره‌های غایب از اجماع از فهرست‌های کاربری حذف می‌شوند.\n\nفهرست گره‌های مستثنی را هنگام پویش نادیده بگیریم؟
++359=حذف از فهرست‌ها
++360=انجام انتخاب خودکار
++361=واقعاً می‌خواهید حذف کنید:\n\n%s\n\nاز همهٔ فهرست‌های گره‌ها؟%s
++362=واقعاً می‌خواهید حذف کنید:\n\n%s\n\nاز فهرست "%s nodes"؟%s
++363=قالب "%s" با موفقیت ذخیره شد
++364=قالب "%s" با موفقیت بارگذاری شد
++365=قالب "%s" با موفقیت حذف شد
++366=قالب
++367=سرویس‌های انتخابی
++368=انتخاب همه
++369=لغو انتخاب همه
++370=درخواست فهرست
++371=بارگیری فهرست
++372=آزمایش درگاه فهرست
++373=پرس DNS
++374=سایر ترافیک‌ها
++375=سایر مقاصد
++376=سوکت داخلی
++377=برای کارکرد طبیعی برنامه، Tor Windows Expert Bundle نسخهٔ 0.4.0.5 و بالاتر لازم است.
++378=یافت نشد "%s"
++379=میلی‌ثانیه
++380=حالت خودکار
++381=حالت دستی
++382=اندازه‌گیری Ping
++383=بررسی دسترس‌پذیری گره‌ها
++384=پل (گره خارج از اجماع)
++385=مرجع
++386=زنده (به اتصالات پاسخ می‌دهد)
++387=پذیرفتن اتصالات IPv6
++388=فهرست سرویس پنهان
++389=خودکار، فعال، غیرفعال
++390=نسخهٔ توصیه‌نشده
++391=گره خروجی نامناسب
++392=پرچم ناشناخته
++393=ترانسپورت‌ها، پردازنده، ، ، نوع
++394=فهرست ترانسپورت‌ها نمی‌تواند دادهٔ خالی داشته باشد
++395=پروندهٔ پردازندهٔ "%s" یافت نشد\n\nآن را در پوشهٔ ترانسپورت‌ها کپی کرده و دوباره تلاش کنید
++396=بررسی دسترس‌پذیری پل‌ها
++397=اجرای پردازندهٔ "%s" توسط سیستم‌عامل شما پشتیبانی نمی‌شود
++398=ارقام در ابتدای یک واژه مجاز نیستند
++399=ترانسپورتی با این نام و نوع از قبل وجود دارد
++400=%s...\n\nلطفاً تا پایان کار صبر کرده و دوباره تلاش کنید.
++401=بدون اتصال
++402=شروع حسابرسی: %s
++403=مجموع در همهٔ زمان
++404=توقف پویش..
++405=واقعاً می‌خواهید: "%s"؟\n\nعمل انتخاب‌شده قابل بازگشت نیست!
++406=حذف همه
++407=تعیین نشانی خارجی سرور از طریق OpenDNS
++408=فقط اگر Tor خودش نتواند تعیین کند
++409=ذخیرهٔ درخواست‌های IP-cc و نتایج پویشگر شبکه در حافظه
++410=اصلی
++411=رابط
++412=کنترل
++413=زمینه
++414=اجازهٔ عبور پنجره از لبه‌های صفحه
++415=فقط وقتی پنجرهٔ برنامه بزرگ شده است
++416=به خاطر سپردن موقعیت پنجرهٔ بزرگ‌شده
++417=پنهان کردن نشانی‌های IPv6 در فهرست‌های رابط
++418=پاک‌کردن پرس‌وجوی جست‌وجوی قبلی در فهرست‌ها
++419=فهرست
++420=تنظیم پل ترجیحی به‌صورت دستی
++421=پل
++422=این تنظیم فهرست پل‌های انتخابی را لغو می‌کند
++423=یافتن...
++424=داخلی، سفارشی، از پرونده
++425=توزیع
++426=خودکار، وب‌گاه، ایمیل، Tor Browser، توزیع نشود
++427=تنظیم نشانی خارجی به‌صورت دستی
++428=نشانی
++429=نشانی IP یا نام میزبان
++430=تنظیمات درگاه‌ها
++431=تبلیغ‌شده
++432=استفاده از حافظهٔ فهرست
++433=غیرفعال کردن بررسی دسترس‌پذیری سرور
++434=گوش دادن به نشانی‌های IPv6
++435=استفاده از گزینهٔ MyFamily
++436=فعال، غیرفعال
++437=استفاده از اوانگاردها برای سرویس‌های پنهان
++438=تغییر گرهٔ مدار
++439=خودکار، فقط دوم، فقط سوم، دوم و سوم
++440=فهرست ویرایش را انتخاب کنید
++441=فهرست
++442=گره‌های ورودی، گره‌های میانی، گره‌های خروجی، گره‌های مستثنی
++443=فعال
++444=پویشگر شبکه
++445=فعال کردن بررسی دسترس‌پذیری گره‌ها
++446=فعال کردن اندازه‌گیری Ping
++447=مهلت اتصال درگاه
++448=تعداد تلاش‌های اتصال درگاه
++449=مهلت درخواست Ping
++450=تعداد تلاش‌های اندازه‌گیری Ping
++451=تأخیر بین تلاش‌ها
++452=تعداد رشته‌های پویش
++453=تأخیر بین بخش‌ها
++454=تعداد پویش‌ها در هر بخش
++455=بررسی خودکار Ping و دسترس‌پذیری گره‌ها
++456=پویش کامل هر
++457=پویش جزئی هر
++458=تعداد پویش‌های جزئی
++459=میلی‌ثانیه، میلی‌ثانیه، میلی‌ثانیه، میلی‌ثانیه
++460=ترانسپورت‌های افزونه‌پذیر
++461=ترانسپورت‌ها
++462=فهرست ترانسپورت‌های پشتیبانی‌شده
++463=پردازنده
++464=نام پرونده را وارد کنید
++465=پارامترها
++466=کلاینت، سرور، ترکیبی
++467=انتخاب خودکار رله‌ها
++468=وزن
++469=Ping
++470=عدد
++471=اولویت
++472=متعادل، وزن اجماع، Ping تا گره، تصادفی
++473=فقط پایدار
++474=فقط کشورهای فیلتر
++475=یکتایی
++476=فقط گره‌هایی که به Ping پاسخ می‌دهند
++477=ساعت، ساعت، ساعت، ساعت
++478=عملیات حافظه
++479=تنظیمات برنامه به نسخهٔ فعلی به‌روز نشدند. ممکن است دسترسی نوشتن به پوشهٔ برنامه را نداشته باشید.\n\nبرنامه را به‌عنوان مدیر اجرا کنید
++480=پاک‌کردن حافظهٔ سرور
++481=پاک‌کردن حافظهٔ پل‌های غیرضروری
++482=پاک‌کردن همهٔ حافظهٔ پل‌ها
++483=پاک‌کردن حافظهٔ درخواست‌های Ping
++484=پاک‌کردن حافظهٔ دسترس‌پذیری گره‌ها
++485=پاک‌کردن حافظهٔ شبکهٔ استفاده‌نشده
++486=بازنشانی زمان‌بندی پویش گره‌ها
++487=بازنشانی شمارندهٔ ترافیک
++488=راه‌اندازی پویشگر شبکه
++489=گره‌های جدید
++490=گره‌های پاسخ‌نداده
++491=پل‌های در حافظه
++492=همهٔ گره‌ها
++493=اندازه‌گیری Ping
++494=بررسی دسترس‌پذیری
++495=توقف پویش
++496=بازنشانی گره‌های گارد
++497=همهٔ گره‌های گارد
++498=گره‌های پل
++499=گره‌های ورودی انتخابی
++500=گره‌های ورودی پیش‌فرض
++501=وب‌گاه
++502=کانال تلگرام
++503=ایمیل (Riseup/Gmail)
++504=ترجیح نسخهٔ وب تلگرام
++505=پنهان‌سازی ترافیک (obfs4)
++506=درخواست پل‌های IPv6
++507=پاسخ‌نداده به اتصالات
++508=غایب از حافظه
++509=یافت‌شده در حافظه
++510=همهٔ پل‌ها
++511=تقسیم پروندهٔ گزارش
++512=تقسیم نشود
++513=بر اساس ماه
++514=بر اساس روز
++515=انتخاب همهٔ سلول‌های یک ردیف
++516=بارگذاری دادهٔ خالی قالب نشود
++517=نادیده گرفتن بارگذاری پارامترهای قالب خارج از فیلتر
++518=جایگزینی فهرست‌های گره غیرفعال با کشورهای انتخابی
++519=ذخیره در قالب..
++520=بارگذاری از قالب..
++521=کشورهای انتخابی
++522=گره‌های دلخواه
++523=گره‌های مستثنی
++524=نابودی
++525=مرتب‌سازی
++526=فیلترها
++527=مدار
++528=اتصالات
++529=همهٔ مدارهای خروجی
++530=مقصد
++531=پنهان کردن مدارهای بدون اتصال
++532=همیشه نمایش آخرین مدار خروجی
++533=انتخاب مدار خروجی هنگام تغییر
++534=نمایش ترافیک مدارها
++535=نمایش ترافیک اتصالات
++536=نمایش جزئیات اتصالات
++537=نرخ به‌روزرسانی
++538=زیاد
++539=عادی
++540=کم
++541=به‌روزرسانی دستی
++542=باز کردن در مرورگر
++543=مقیدسازی به گرهٔ خروجی
++544=منبع
++545=مقصد
++546=فهرست‌ها
++547=نوع گره
++548=هش، نام مستعار، نشانی IPv4، نشانی IPv6، درگاه IPv4، درگاه IPv6، نسخه، Ping، ترانسپورت
++549=درخواستی را وارد کنید
++550=خروجی
++551=گارد
++552=معمولی
++553=مرجع
++554=پل در حافظه
++555=سریع
++556=پایدار
++557=نسخهٔ دوم فهرست
++558=فهرست سرویس پنهان
++559=اولویت هنگام ادغام ترافیک
++560=نسخهٔ توصیه‌شده
++561=گرهٔ زنده
++562=معکوس کردن شرایط فیلتر
++563=بازنشانی فیلترها
++564=انتخاب به‌عنوان پل ترجیحی:
++565=لغو استفاده از پل‌ها
++566=وزن اجماع
++567=پرس‌وجوی کاربر
++568=نمایش راهنمای پرچم‌ها هنگام حرکت ماوس
++569=بارگذاری رله‌ها از حافظه هنگام شروع
++570=جلوگیری از انتخاب گره‌های نامناسب به‌عنوان پل
++571=تبدیل IP، CIDR و کدهای کشور به هش
++572=هنگام پاک‌کردن گره‌های نادرست
++573=هنگام افزودن به فهرست گره‌ها
++574=هنگام حذف از فهرست گره‌ها
++575=تبدیل نشانی‌های IP
++576=تبدیل بازه‌های CIDR
++577=تبدیل کدهای کشور
++578=نادیده گرفتن فهرست گره‌های مستثنی
++579=اجتناب از افزودن گره‌های نادرست
++580=غیرفعال کردن فیلترها هنگام رویداد
++581=ارسال پرس‌وجوی کاربر
++582=انتخاب گره‌های پل یا مرجع
++583=ذخیره به‌عنوان فیلتر پیش‌فرض
++584=همهٔ گره‌های دلخواه
++585=گره‌های نادرست
++586=غایب از اجماع
++587=پوشهٔ ترانسپورت‌ها
++588=تنظیمات پیش‌فرض
++589=بازه
++590=نمایش نمودارها
++591=گره‌های میانی بدون فهرست
++592=انتخاب خودکار رله‌ها پس از پویش
++593=پروکسی HTTP
++594=ترافیک SOCKS4
++595=ترافیک SOCKS5
++596=ترافیک HTTP/C
++597=پروکسی بررسی نشانی IP
++598=خودکار
++599=حالت فیلتر
++600=رفتن به تنظیمات فیلتر
++601=رفتن به پوشهٔ گزارش‌ها
++602=گره‌های گارد
++603=گره‌های پویش جزئی
++604=خودکار، جدید و پاسخ‌نداده، جدید و زنده، جدید و پل، فقط جدید
++605=گره‌های زنده
++606=گرهٔ اجماع
++607=مستثنی کردن پل‌ها هنگام شمارش گره‌ها
++608=واقعاً می‌خواهید: "%s"؟
++609=پروکسی
++610=کوچک کردن در سینی به‌جای نوار وظیفه
++611=نمایش درگاه همراه با نشانی IP رله
++612=شمارندهٔ ترافیک
++613=فعال کردن شمارش
++614=\n\n      توجه:\n\n           پل‌ها تنظیمات EntryNodes را لغو می‌کنند.
++615=پرونده‌های متنی|*.txt|همهٔ پرونده‌ها|*.*
++616=نوع آیکون سینی
++617=داخلی، از پرونده
++618=پر کردن اتصالات با ترافیک پوشان
++619=خودکار، فعال، کاهش‌یافته، غیرفعال
++620=پر کردن مدارها با ترافیک پوشان
++621=فعال، کاهش‌یافته، غیرفعال
++622=حذف خودکار گزارش‌ها
++623=هرگز
++624=در هر شروع
++625=مسن‌تر از...
++626=روز، روز، روز، روز
++627=هفته، هفته، هفته، هفته
++628=ماه، ماه، ماه، ماه
++629=سال، سال، سال، سال
++630=بر اساس هفته
++631=پیشرفت
++632=موجود: %s از %d
++633=مستثنی کردن نامناسب‌ها
++634=پل‌های نامناسب
++635=محدود کردن تعداد پل‌های استفاده‌شده
++636=ترتیب در فهرست، پهنای باند، Ping تا پل، تصادفی
++637=ذخیرهٔ پل‌های جدید در حافظه
++638=حداکثر خطاهای اتصال
++639=تأخیر بین بررسی‌ها
++640=فقط میانی
++641=اندازهٔ صف
++642=ابتدا پویش درگاه‌ها
++643=مجموع انتخاب‌شده‌ها
++644=پل‌های استفاده‌شده
++645=پل (گرهٔ اجماع)
++646=حداکثر زمان برقراری اتصالات OR
++647=نام پرونده
++648=باز کردن پرونده
++649=فهرست‌های پشتیبانی استفاده‌شده
++650=استفاده از فهرست‌های پشتیبانی
++651=داخلی، سفارشی
++652=فهرست‌ها
++653=محدود نکردن انتخاب فهرست‌ها
++654=\n  برای افزودن فهرست‌ها اینجا را کلیک کنید\n\n  مثال‌ها:\n\n   8.8.8.8 orport=80 id=ABCD1234CDEF5..\n   8.8.8.8 orport=80 id=ABCD1234CDEF5.. ipv6=[::1]:80\n   8.8.8.8:80 orport=443 id=ABCD1234CDEF5.. weight=1.0
++655=پل (گرهٔ اجماع غیرفعال)
++656=همهٔ فهرست‌ها
++657=فهرست‌های نامناسب
++658=بررسی دسترس‌پذیری فهرست‌ها
++659=پویش پل‌ها در حال انجام است
++660=پویش فهرست‌ها در حال انجام است
++661=مدار کاربر
++662=مشخص نیست
++663=کلاینت
++664=سرویس
++665=اوانگارد
++666=نقطهٔ معرفی
++667=نقطهٔ ملاقات
++668=پرچم‌ها
++669=استخراج داده
++670=قالب‌بندی نشانی‌های IPv6
++671=حذف تکراری‌ها
++672=مرتب‌سازی فهرست
++673=جداکننده
++674=خودکار
++675=خط جدید
++676=ویرگول
++677=غیرفعال، هر، کامل، جزئی، گره‌های جدید
++678=مجموعهٔ آیکون‌ها (80x20)|*.png
++679=قالب‌بندی کدهای کشور
++680=موارد انتخابی
++681=تنظیم گزینه‌های ترانسپورت
++682=\n فهرست پارامترهای k=v\n که با فاصله جدا شده‌اند
++683=توان عملیاتی، تأخیر
++684=پشتیبانی از Conflux
++685=بازنشانی کشورهای انتخابی
++686=اندازه‌گیری Ping
++687=بررسی دسترس‌پذیری
++688=نمایش منوی کامل
++689=خودکار، فعال، غیرفعال
++690=بدون ترانسپورت‌های افزونه‌پذیر
++691=تقلید فعالیت وب (webtunnel)
++692=درگاه مجازی باید یکتا باشد!
++693=تکمیل‌شده: %d از %d\n\nبرای توقف پویش اینجا را کلیک کنید
++694=غیرفعال کردن حالت پل ترجیحی
++695=ناپایدار
++696=حالت "فقط خواندنی"
++697=شما در حال غیرفعال کردن حالت فقط خواندنی هستید.\n\nهر تغییری در فهرست پل‌ها در برنامه، پروندهٔ انتخاب‌شده شما را بازنویسی می‌کند.\n\nواقعاً این کار را می‌کنید؟
++698=قالب پروندهٔ پل‌ها
++699=تشخیص خودکار
++700=سازگار با torrc
++701=عادی
++702=نمایش نشانی IPv6 و کشور
++703=استفاده نشود، هش، نشانی IP، CIDR /24، CIDR /16، CIDR /8، کشور
++704=جداگانه برای هر فهرست
++705=پروفایلی که بارگذاری می‌شود در نسخهٔ جدیدتری از برنامه ساخته شده و نمی‌تواند در نسخهٔ قدیمی‌تر بارگذاری شود.\n\nپروفایل: %s\nمسیر: %s\n\nنسخهٔ پروفایل:\n - فعلی: %d\n - لازم: %d یا کمتر\n\nبرنامه را به نسخهٔ جدیدتر به‌روز کنید!
++706=جست‌وجوی سریع
++707=پرونده‌های اجرایی|*.exe|همهٔ پرونده‌ها|*.*
++708=قفل کردن مدار فعلی
++709=مدار فعلی قفل شده است
++710=Tor پس از این مدت استفاده، دیگر از مدار برای اتصالات جدید استفاده نمی‌کند. اتصالات فعال قطع نمی‌شوند. مدار فقط در صورتی به‌صورت خودکار تعویض می‌شود که در حال استفاده نباشد. برای حفظ مدار فعلی از "قفل کردن مدار فعلی" استفاده کنید.
++711=دانلود پل‌ها از پرونده بر اساس پیوند...
++712=فهرست پل‌ها
++713=پیوند به پروندهٔ فهرست پل‌ها:
++714=پل‌های دانلودشده: %d. فهرست به‌روزرسانی شد
++715=دانلود فهرست پل‌ها ناموفق بود (HTTP %d)
++716=فهرست پل‌ها تغییر نکرده است
++717=هیچ پلی در پروندهٔ دانلودشده یافت نشد
++718=گزینه‌های شبکه
++719=جدا کردن جریان‌ها بر اساس مقصد (هر سایت یک مدار جدا)
++720=نگاشت خودکار آدرس‌های .onion برای برنامه‌ها
++au=استرالیا
++at=اتریش
++az=آذربایجان
++ax=جزایر آلاند
++al=آلبانی
++dz=الجزایر
++as=ساموآی آمریکا
++ai=آنگویلا
++ao=آنگولا
++ad=آندورا
++aq=جنوبگیر
++ag=آنتیگوا و باربودا
++ar=آرژانتین
++am=ارمنستان
++aw=آروبا
++af=افغانستان
++bs=باهاما
++bd=بنگلادش
++bb=باربادوس
++bh=بحرین
++bz=بلیز
++by=بلاروس
++be=بلژیک
++bj=بنین
++bm=برمودا
++bg=بلغارستان
++bo=بولیوی
++bq=بونایر، سنت یوستاتیوس و صبا
++ba=بوسنی و هرزگوین
++bw=بوتسوانا
++br=برزیل
++io=قلمرو بریتانیا در اقیانوس هند
++bn=برونئی
++bf=بورکینافاسو
++bi=بروندی
++bt=بوتان
++vu=وانواتو
++va=واتیکان
++gb=بریتانیا
++hu=مجارستان
++ve=ونزوئلا
++vg=جزایر ویرجین بریتانیا
++vi=جزایر ویرجین ایالات متحده
++um=جزایر کوچک دورافتادهٔ ایالات متحده
++tl=تیمور شرقی
++vn=ویتنام
++ga=گابن
++gy=گویان
++ht=هائیتی
++gm=گامبیا
++gh=غنا
++gp=گوادلوپ
++gt=گواتمالا
++gf=گویان فرانسه
++gn=گینه
++gw=گینهٔ بیسائو
++de=آلمان
++gg=گرنزی
++gi=جبل‌الطارق
++hn=هندوراس
++hk=هنگ‌کنگ
++ps=فلسطین
++gd=گرنادا
++gl=گرینلند
++gr=یونان
++ge=گرجستان
++gu=گوام
++dk=دانمارک
++cd=جمهوری دموکراتیک کنگو
++je=جرسی
++dj=جیبوتی
++dm=دومینیکا
++do=جمهوری دومینیکن
++eg=مصر
++zm=زامبیا
++zw=زیمبابوه
++ye=یمن
++il=اسرائیل
++in=هند
++id=اندونزی
++jo=اردن
++iq=عراق
++ir=ایران
++ie=ایرلند
++is=ایسلند
++es=اسپانیا
++it=ایتالیا
++cv=کیپ‌ورد
++kz=قزاقستان
++kh=کامبوج
++cm=کامرون
++ca=کانادا
++qa=قطر
++ke=کنیا
++cy=قبرس
++kg=قرقیزستان
++ki=کیریباتی
++cn=چین
++kp=کرهٔ شمالی
++cc=جزایر کوکوس
++co=کلمبیا
++km=کومور
++cr=کاستاریکا
++ci=ساحل عاج
++cu=کوبا
++kw=کویت
++cw=کوراسائو
++la=لائوس
++lv=لتونی
++ls=لسوتو
++lr=لیبریا
++lb=لبنان
++ly=لیبی
++lt=لیتوانی
++li=لیختن‌اشتاین
++lu=لوکزامبورگ
++mu=موریس
++mr=موریتانی
++mg=ماداگاسکار
++yt=مایوت
++mo=ماکائو
++mk=مقدونیهٔ شمالی
++mw=مالاوی
++my=مالزی
++ml=مالی
++mv=مالدیو
++mt=مالت
++ma=مراکش
++mq=مارتینیک
++mh=جزایر مارشال
++mx=مکزیک
++fm=ایالات فدرال میکرونزی
++mz=موزامبیک
++md=مولداوی
++mc=موناکو
++mn=مغولستان
++ms=مونت‌سرات
++mm=میانمار
++na=نامیبیا
++nr=نائورو
++np=نپال
++ne=نیجر
++ng=نیجریه
++nl=هلند
++ni=نیکاراگوئه
++nu=نیوئه
++nz=نیوزیلند
++nc=کالدونیای جدید
++no=نروژ
++ae=امارات متحدهٔ عربی
++om=عمان
++bv=جزیرهٔ بووه
++im=جزیرهٔ من
++nf=جزیرهٔ نورفک
++cx=جزیرهٔ کریسمس
++ky=جزایر کیمن
++ck=جزایر کوک
++pn=جزایر پیت‌کرن
++sh=سنت هلن، آسنسیون و تریستان دا کونا
++pk=پاکستان
++pw=پالائو
++pa=پاناما
++pg=پاپوآ گینهٔ نو
++py=پاراگوئه
++pe=پرو
++pl=لهستان
++pt=پرتغال
++pr=پورتوریکو
++cg=جمهوری کنگو
++kr=کرهٔ جنوبی
++re=رئونیون
++ru=روسیه
++rw=رواندا
++ro=رومانی
++eh=صحرای غربی
++sv=السالوادور
++ws=ساموآ
++sm=سن مارینو
++st=سائوتومه و پرنسیپ
++sa=عربستان سعودی
++sz=اسواتینی
++mp=جزایر ماریانای شمالی
++sc=سیشل
++bl=سنت بارتلمی
++sn=سنگال
++mf=سنت مارتن
++pm=سن پیر و میکلون
++vc=سنت وینسنت و گرنادین‌ها
++kn=سنت کیتس و نویس
++lc=سنت لوسیا
++rs=صربستان
++sg=سنگاپور
++sx=سینت مارتن
++sy=سوریه
++sk=اسلواکی
++si=اسلوونی
++sb=جزایر سلمون
++so=سومالی
++sd=سودان
++sr=سورینام
++us=ایالات متحده
++sl=سیرالئون
++tj=تاجیکستان
++tw=تایوان
++th=تایلند
++tz=تانزانیا
++tc=جزایر ترک و کایکوس
++tg=توگو
++tk=توکلائو
++to=تونگا
++tt=ترینیداد و توباگو
++tv=تووالو
++tn=تونس
++tm=ترکمنستان
++tr=ترکیه
++ug=اوگاندا
++uz=ازبکستان
++ua=اوکراین
++wf=والیس و فوتونا
++uy=اروگوئه
++fo=جزایر فارو
++fj=فیجی
++ph=فیلیپین
++fi=فنلاند
++fk=جزایر فالکلند
++fr=فرانسه
++pf=پلی‌نزی فرانسه
++tf=قلمروهای جنوبی فرانسه
++hm=جزیرهٔ هرد و جزایر مک‌دونالد
++hr=کرواسی
++cf=جمهوری آفریقای مرکزی
++td=چاد
++me=مونته‌نگرو
++cz=چک
++cl=شیلی
++ch=سوئیس
++se=سوئد
++sj=سوالبارد و یان ماین
++lk=سری‌لانکا
++ec=اکوادور
++gq=گینهٔ استوایی
++er=اریتره
++ee=استونی
++et=اتیوپی
++za=آفریقای جنوبی
++gs=جورجیای جنوبی و جزایر ساندویچ جنوبی
++ss=سودان جنوبی
++jm=جامائیکا
++jp=ژاپن
++eu=اتحادیهٔ اروپا
++ap=آسیا/اقیانوسیه
++??=ناشناخته
+ 
+ [Deutsch]
+ Locale=1031
