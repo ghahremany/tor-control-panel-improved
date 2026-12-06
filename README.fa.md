@@ -109,6 +109,20 @@
     <td><img src="images/english/tcp-log.png" alt="گزارش‌ها"></td>
   </tr>
 </table>
+
+### تصاویر نمونه — امکانات جدید چطور به نظر می‌رسند
+تصاویر زیر **تصاویر نمونه (mockup)** هستند (از طراحی رابط ساخته شده‌اند، نه از اجرای واقعی برنامه) و عناصر جدید این فورک را نشان می‌دهند.
+
+<table border="0">
+  <tr align="center">
+    <td><img src="docs/assets/mockup-tray-menu.png" alt="تصویر نمونهٔ منوی سینی"></td>
+    <td><img src="docs/assets/mockup-network-options.png" alt="تصویر نمونهٔ گزینه‌های شبکه"></td>
+  </tr>
+  <tr align="center">
+    <td><img src="docs/assets/mockup-bridge-download.png" alt="تصویر نمونهٔ دریافت فهرست پل"></td>
+    <td><img src="docs/assets/mockup-fa-ui.png" alt="تصویر نمونهٔ رابط فارسی"></td>
+  </tr>
+</table>
 <p align="right">[<a href="#readme-top">↑ بازگشت به بالا</a>]</p>
 
 ## دانلود

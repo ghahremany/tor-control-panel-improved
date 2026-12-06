@@ -150,6 +150,16 @@ h2{font-size:clamp(28px,3.6vw,40px);line-height:1.1;letter-spacing:-.028em;margi
   display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
 .clone code{flex:1;min-width:260px;font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c9d1d9;
   background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:11px 14px;overflow-x:auto;white-space:nowrap}
+.release{display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  background:linear-gradient(90deg,rgba(163,113,247,.14),rgba(56,189,248,.08));
+  border:1px solid rgba(163,113,247,.4);border-radius:var(--r);padding:18px 22px;margin-bottom:16px}
+.release .tag{font:800 12px/1 ui-monospace,Menlo,monospace;color:var(--acc);letter-spacing:.08em}
+.release .txt{flex:1;min-width:250px}
+.release h3{margin:2px 0 4px;font-size:18px}
+.release p{margin:0;color:var(--muted);font-size:13.5px}
+.release .acts{display:flex;gap:10px;flex-wrap:wrap}
+.mock{position:absolute;top:10px;left:10px;background:rgba(15,23,42,.82);color:#fff;
+  font:700 10px 'DejaVu Sans',sans-serif;letter-spacing:.12em;padding:4px 8px;border-radius:999px;z-index:2}
 
 /* ---------- steps ---------- */
 .steps{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;counter-reset:s}
@@ -224,7 +234,7 @@ footer ul a:hover{color:var(--txt)}
       <p class="lead" data-i18n="hero_lead">A portable, privacy-first control panel for Tor on Windows — now with a complete Persian (فارسی) interface.</p>
       <p class="desc" data-i18n="hero_desc">Monitor circuits and streams in real time, browse relays, manage bridges, fallback directories and onion services, and tune torrc — without ever exposing Tor beyond your own machine.</p>
       <div class="cta">
-        <a class="btn btn-acc" href="https://github.com/ghahremany/tor-control-panel-improved/archive/refs/heads/main.zip" data-i18n="hero_cta_download">⬇ Download source</a>
+        <a class="btn btn-acc" href="https://github.com/ghahremany/tor-control-panel-improved/releases" data-i18n="hero_cta_download">⬇ Get the release</a>
         <a class="btn btn-ghost" href="https://github.com/ghahremany/tor-control-panel-improved" target="_blank" rel="noopener" data-i18n="hero_cta_github">View on GitHub ↗</a>
       </div>
       <div class="hero-meta">
@@ -333,8 +343,19 @@ footer ul a:hover{color:var(--txt)}
     <div class="wrap">
       <div class="sec-head">
         <div class="eyebrow" data-i18n="sec_dl_eb">Download</div>
-        <h2 data-i18n="sec_dl">Get the source</h2>
-        <p data-i18n="sec_dl_p">No prebuilt binary is shipped — the project is compiled with Delphi, so you build it yourself in one click. The full source and the change-set patch are available here.</p>
+        <h2 data-i18n="sec_dl">Release &amp; source</h2>
+        <p data-i18n="sec_dl_p">Get the latest release from GitHub — full source, the change-set patch and a one-command Windows build script. A prebuilt Windows .exe is produced by compiling with Delphi 11.3 CE.</p>
+      </div>
+      <div class="release">
+        <div class="txt">
+          <div class="tag">v2.6.5.15-improved</div>
+          <h3 data-i18n="rel_t">Latest release</h3>
+          <p data-i18n="rel_p">Source ZIP/TGZ, improvements.patch, build.bat / build.ps1 and the bilingual README.</p>
+        </div>
+        <div class="acts">
+          <a class="btn btn-acc btn-sm" href="https://github.com/ghahremany/tor-control-panel-improved/releases" data-i18n="rel_a1">⬇ GitHub release</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/ghahremany/tor-control-panel-improved/archive/refs/heads/main.zip" data-i18n="rel_a2">Source ZIP</a>
+        </div>
       </div>
       <div class="dls">
         <div class="dl primary">
@@ -392,7 +413,7 @@ footer ul a:hover{color:var(--txt)}
       <div class="faq">
         <details open><summary data-i18n="q1q">Does it send anything to the internet?</summary><p data-i18n="q1a">No. TCP only talks to the Tor control port on 127.0.0.1 and reads local files (consensus, descriptors, GeoIP). There is no update checker, no analytics, no crash reporter and no account.</p></details>
         <details><summary data-i18n="q2q">Which Tor version should I use?</summary><p data-i18n="q2a">Tor 0.4.8 reached end of life in September 2026. Use a current 0.4.9.x build of the Tor Expert Bundle; TCP detects the version and enables Conflux and other features accordingly.</p></details>
-        <details><summary data-i18n="q3q">Why is there no installer or prebuilt .exe?</summary><p data-i18n="q3a">TCP is deliberately portable: it stores profiles, bridges, logs and torrc in its own folder and writes nothing to the registry. Building it yourself with Delphi keeps the supply chain short and verifiable.</p></details>
+        <details><summary data-i18n="q3q">Why is there no installer or prebuilt .exe?</summary><p data-i18n="q3a">TCP is deliberately portable: it stores profiles, bridges, logs and torrc in its own folder and writes nothing to the registry. The release ships the source and a one-command build script; compiling it yourself with Delphi keeps the supply chain short and verifiable.</p></details>
         <details><summary data-i18n="q4q">Is this affiliated with the Tor Project?</summary><p data-i18n="q4a">No. This is an independent, community-maintained front-end. “Tor” and the Tor onion are trademarks of The Tor Project, Inc.</p></details>
       </div>
     </div>
@@ -420,6 +441,8 @@ footer ul a:hover{color:var(--txt)}
         <h4 data-i18n="f_links">Links</h4>
         <ul>
           <li><a href="https://github.com/ghahremany/tor-control-panel-improved" target="_blank" rel="noopener">GitHub ↗</a></li>
+          <li><a href="https://github.com/ghahremany/tor-control-panel-improved/blob/main/README.md" target="_blank" rel="noopener">README · English ↗</a></li>
+          <li><a href="https://github.com/ghahremany/tor-control-panel-improved/blob/main/README.fa.md" target="_blank" rel="noopener">README · فارسی ↗</a></li>
           <li><a href="https://github.com/abysshint/tor-control-panel" target="_blank" rel="noopener">Upstream project ↗</a></li>
           <li><a href="https://www.torproject.org/download/tor/" target="_blank" rel="noopener">Tor Expert Bundle ↗</a></li>
           <li><a href="https://www.torproject.org/" target="_blank" rel="noopener">The Tor Project ↗</a></li>
@@ -442,7 +465,11 @@ var SHOTS=[
  ["tcp-options-lists.png","Options · Lists"],
  ["tcp-options-server.png","Options · Server"],
  ["tcp-options-hs.png","Options · Onion services"],
- ["tcp-options-other.png","Options · Other"]
+ ["tcp-options-other.png","Options · Other"],
+ ["mockup-tray-menu.png","Tray menu · new items","mock"],
+ ["mockup-network-options.png","Network options · new toggles","mock"],
+ ["mockup-bridge-download.png","Bridge list download dialog","mock"],
+ ["mockup-fa-ui.png","Persian interface","mock"]
 ];
 var SHOTS_FA={
  "tcp-status.png":"وضعیت و ترافیک",
@@ -455,7 +482,11 @@ var SHOTS_FA={
  "tcp-options-lists.png":"تنظیمات · فهرست‌ها",
  "tcp-options-server.png":"تنظیمات · سرور",
  "tcp-options-hs.png":"تنظیمات · سرویس‌های پیازی",
- "tcp-options-other.png":"تنظیمات · متفرقه"
+ "tcp-options-other.png":"تنظیمات · متفرقه",
+ "mockup-tray-menu.png":"منوی سینی سیستم · گزینه‌های جدید",
+ "mockup-network-options.png":"گزینه‌های شبکه · کلیدهای جدید",
+ "mockup-bridge-download.png":"گفت‌وگوی دریافت فهرست پل",
+ "mockup-fa-ui.png":"رابط فارسی"
 };
 var I18N={
 en:{},
@@ -468,7 +499,7 @@ fa:{
  "hero_grad":"برای Tor Expert Bundle",
  "hero_lead":"یک پنل کنترل قابل‌حمل و محور حریم خصوصی برای Tor در ویندوز — اکنون با یک رابط کاربری کامل فارسی.",
  "hero_desc":"مدارها و جریان‌ها را به‌صورت زنده رصد کنید، رله‌ها را مرور کنید، پل‌ها، دایرکتوری‌های جایگزین و سرویس‌های پیازی را مدیریت کنید و torrc را تنظیم کنید — بدون اینکه Tor را به چیزی فراتر از دستگاه خودتان درکار بگذارید.",
- "hero_cta_download":"⬇ دانلود سورس","hero_cta_github":"مشاهده در GitHub ↗",
+ "hero_cta_download":"⬇ دریافت ریلیز","hero_cta_github":"مشاهده در GitHub ↗",
  "hm1":"مجوز MIT","hm2":"ویندوز ۱۰ / ۱۱","hm3":"فقط لوپ‌بک — بدون تله‌متری",
  "st1n":"+35k","st1d":"خط از Object Pascal","st2n":"618","st2d":"پیام رابط، کاملاً ترجمه‌شده","st3n":"12","st3d":"باگ مقاوم‌سازی رفع شد","st4n":"0","st4d":"تماس خروجی، ردیاب یا تحلیل‌گر",
  "sec_features_eb":"امکانات","sec_features":"هر آنچه برای رانندگی Tor لازم دارید",
@@ -507,7 +538,7 @@ fa:{
  "sp12k":"تله‌متری","sp12v":"هیچ",
  "sp13k":"پروفایل‌ها","sp13v":"متعدد، با پوشه‌های دادهٔ جدا به‌ازای هر کاربر",
  "sp14k":"سورس","sp14v":"github.com/ghahremany/tor-control-panel-improved",
- "sec_dl_eb":"دانلود","sec_dl":"دریافت سورس","sec_dl_p":"باینری آماده ارائه نمی‌شود — پروژه با Delphi کامپایل می‌شود، پس خودتان با یک کلیک آن را می‌سازید. سورس کامل و پچ تغییرات اینجا در دسترس است.",
+ "sec_dl_eb":"دانلود","sec_dl":"ریلیز و سورس","sec_dl_p":"آخرین ریلیز را از GitHub بگیرید — سورس کامل، پچ تغییرات و اسکریپت تک‌فرمانی ساخت ویندوز. فایل اجرایی ویندوز با کامپایل Delphi 11.3 CE تولید می‌شود.","rel_t":"آخرین ریلیز","rel_p":"سورس ZIP/TGZ، improvements.patch، build.bat / build.ps1 و ریدمی دوزبانه.","rel_a1":"⬇ ریلیز GitHub","rel_a2":"سورس ZIP",
  "d1k":"سورس · ZIP","d1t":"ریپوی کامل","d1d":"کل پروژه: سورس، منابع فرم، ترجمه‌ها، تصاویر و فایل پروژهٔ Delphi.","d1a":"⬇ دانلود ZIP",
  "d2k":"سورس · TGZ","d2t":"آرشیو tar","d2d":"همان محتوا به‌صورت آرشیو فشردهٔ tar، مناسب لینوکس و مک.","d2a":"⬇ دانلود TGZ",
  "d3k":"پچ","d3t":"improvements.patch","d3d":"دقیقاً همان diff نسبت به نسخهٔ اصلی 7bdb827 — هر تغییر را بازبینی یا اعمال کنید.","d3a":"⬇ دانلود پچ",
@@ -520,7 +551,7 @@ fa:{
  "sec_faq_eb":"نکات مهم","sec_faq":"آیا امن است؟ به جا کجا متصل می‌شود؟",
  "q1q":"آیا چیزی به اینترنت می‌فرستد؟","q1a":"نه. TCP فقط با پورت کنترل 127.0.0.1 گفت‌وگو می‌کند و فایل‌های محلی را می‌خواند (اجماع، توصیف‌گرها، GeoIP). هیچ بررسی به‌روزرسانی، تحلیل‌گر، گزارشگر خرابی یا حسابی وجود ندارد.",
  "q2q":"کدام نسخهٔ Tor را استفاده کنم؟","q2a":"Tor 0.4.8 در سپتامبر 2026 به پایان عمر رسید. از یک نسخهٔ به‌روز 0.4.9.x از Tor Expert Bundle استفاده کنید؛ TCP نسخه را تشخیص می‌دهد و Conflux و سایر قابلیت‌ها را بر همان اساس فعال می‌کند.",
- "q3q":"چرا نصب‌کننده یا فایل اجرایی آماده وجود ندارد؟","q3a":"TCP عمداً قابل‌حمل است: پروفایل‌ها، پل‌ها، گزارش‌ها و torrc را در پوشهٔ خودش نگه می‌دارد و چیزی در رجیستری نمی‌نویسد. ساختن آن با Delphi زنجیرهٔ تأمین را کوتاه و قابل‌بازبینی نگه می‌دارد.",
+ "q3q":"چرا نصب‌کننده یا فایل اجرایی آماده وجود ندارد؟","q3a":"TCP عمداً قابل‌حمل است: پروفایل‌ها، پل‌ها، گزارش‌ها و torrc را در پوشهٔ خودش نگه می‌دارد و چیزی در رجیستری نمی‌نویسد. ریلیز سورس و اسکریپت تک‌فرمانی ساخت را ارائه می‌دهد؛ کامپایل خودتان با Delphi زنجیرهٔ تأمین را کوتاه و قابل‌بازبینی نگه می‌دارد.",
  "q4q":"آیا این پروژه وابسته به Tor Project است؟","q4a":"نه. این یک فرانت‌اند مستقل و نگهداری‌شده توسط جامعه است. Tor و پیاز Tor علائم تجاری The Tor Project, Inc. هستند.",
  "f_brand":"Tor Control Panel — نسخهٔ بهبودیافته",
  "f_about":"یک پنل کنترل قابل‌حمل برای Tor Expert Bundle در ویندوز، با ترجمهٔ کامل فارسی و مجموعه‌ای از بهبودهای مقاوم‌سازی و حریم خصوصی.",
@@ -534,9 +565,10 @@ function buildShots(fa){
   host.innerHTML='';
   SHOTS.forEach(function(s,i){
     var cap=fa?SHOTS_FA[s[0]]:s[1];
+    var mock=s[2]==='mock';
     var f=document.createElement('figure');
     f.className='shot';
-    f.innerHTML='<div class="frame"><span class="ph"></span><img src="assets/'+s[0]+'" alt="'+cap+'" loading="lazy"></div>'+
+    f.innerHTML='<div class="frame">'+(mock?'<span class="mock">MOCKUP</span>':'')+'<span class="ph"></span><img src="assets/'+s[0]+'" alt="'+cap+'" loading="lazy"></div>'+
                 '<figcaption><span class="n">'+(i+1)+'</span>'+cap+'</figcaption>';
     host.appendChild(f);
   });

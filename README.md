@@ -109,6 +109,20 @@ See [IMPROVEMENTS.md](IMPROVEMENTS.md) for the full technical changelog and [imp
     <td><img src="images/english/tcp-log.png" alt="Log"></td>
   </tr>
 </table>
+
+### Mockups — what the new features look like
+The images below are **labeled mockups** (rendered from the interface design, not captured from a running build). They show the new elements added by this fork.
+
+<table border="0">
+  <tr align="center">
+    <td><img src="docs/assets/mockup-tray-menu.png" alt="Tray menu mockup"></td>
+    <td><img src="docs/assets/mockup-network-options.png" alt="Network options mockup"></td>
+  </tr>
+  <tr align="center">
+    <td><img src="docs/assets/mockup-bridge-download.png" alt="Bridge download mockup"></td>
+    <td><img src="docs/assets/mockup-fa-ui.png" alt="Persian interface mockup"></td>
+  </tr>
+</table>
 <p align="right">[<a href="#readme-top">↑ Up</a>]</p>
 
 ## Download
