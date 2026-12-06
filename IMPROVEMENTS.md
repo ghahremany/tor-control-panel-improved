@@ -1,45 +1,42 @@
-# Tor Control Panel — Improvement Batch
+# Tor Control Panel — Improvement Batches
 
-This document describes a batch of bug fixes and one new feature applied on top of
-`main` (commit `7bdb827`, version `2.6.5.15` in progress).
+This document describes the changes applied on top of `main`
+(commit `7bdb827`, version `2.6.5.15` in progress).
 
 > **Build note:** the project is a Delphi/Object Pascal VCL application. It must be
 > compiled with **Delphi 11.3 CE** and the **Ararat Synapse** library (see
-> `README.md` → *Project build*). The changes below were made by static review and
-> were **not** compiled in this environment, so a test build is required.
+> `README.md` → *Project build*). All changes below were made by static review and
+> were **not** compiled in this environment (no Delphi/Synapse on Linux), so a test
+> build is required. Everything is source-only.
 
 ---
 
-## 1. New feature — "Lock current circuit"
+## Batch 1 — commit `42ba965`
+
+### 1. New feature — "Lock current circuit"
 
 Implements feature request [#38](https://github.com/abysshint/tor-control-panel/issues/38).
 
 A new menu item **"Lock current circuit"** was added to the drop-down menu of the
 `Change Circuit` button. While the lock is active:
 
-* the `Change Circuit` button / tray menu item are disabled (the split button stays
-  clickable so the drop-down can still be opened to unlock);
-* the automatic IP-check timer (`tmUpdateIp`) is stopped, so the program no longer
-  triggers circuit rotation;
-* the current exit node / IP is kept;
+* the `Change Circuit` tray menu item is disabled (the split button stays clickable
+  so the drop-down can still be opened to unlock);
+* the automatic rotation timer no longer closes the circuit;
 * the state is shown in the tray hint and persisted in `settings.ini`
   (`[Circuits] LockCircuit=1`);
 * clicking `Change Circuit` while locked shows a notification instead of changing
   the circuit.
 
-New translation IDs: `708` (caption) and `709` (hint/notification).
+### 2. Bug fixes (12)
 
----
-
-## 2. Bug fixes
-
-All fixes are in `source/Functions.pas` unless noted.
+All in `source/Functions.pas` unless noted.
 
 | # | Function | Problem | Fix |
 |---|----------|---------|-----|
-| 1 | `CheckFileEncoding` | `SetLength(Hdr, 2)` followed by `ReadBuffer(Hdr[1], 3)` wrote past the end of the string, and the UTF-8 BOM comparison (`'BBEFBF'`) could never match. The BOM check was effectively dead and the buffer overrun could corrupt the heap. | Read 3 bytes into a `Byte` array and compare with the real UTF-8 BOM `EF BB BF`. |
+| 1 | `CheckFileEncoding` | `SetLength(Hdr, 2)` followed by `ReadBuffer(Hdr[1], 3)` wrote past the end of the string, and the UTF-8 BOM comparison (`'BBEFBF'`) could never match. The BOM check was effectively dead and the overrun could corrupt the heap. | Read 3 bytes into a `Byte` array and compare with the real UTF-8 BOM `EF BB BF`. |
 | 2 | `SetSettings(MenuControl)` | Saved menu settings under the key `mi…` while `GetSettings(MenuControl)` read the key `…` (prefix stripped). Menu options were therefore never restored. | Use the `mi` prefix when saving, matching the reader. |
-| 3 | `StrToHex` | `IntToHex(Integer(c), 2)` returns more than 2 digits for characters > 255, breaking the fixed-width hex encoding used by `HexToStr`, `Crypt`/`Decrypt` and `FileGetString(…, True)`. | Mask to a byte: `IntToHex(Ord(c) and $FF, 2)` (identical result for all existing ASCII/Latin-1 data). |
+| 3 | `StrToHex` | `IntToHex(Integer(c), 2)` returns more than 2 digits for characters > 255, breaking the fixed-width hex encoding used by `HexToStr`, `Crypt`/`Decrypt` and `FileGetString(…, True)`. | Mask to a byte: `IntToHex(Ord(c) and $FF, 2)`. |
 | 4 | `ExtractDomain` | `Pos('.$', Result)` searches for the literal two-character sequence `.$` and never matches, so a trailing root dot was never stripped from host names. | Strip a trailing `.` explicitly. |
 | 5 | `TryParseTarget` | Same malformed `Pos('.$', …)` test; for `.exit` targets without a separating dot the host name lost one character. | Test the character immediately before the 40-character fingerprint and slice accordingly. |
 | 6 | `ValidHash(HashStr, HashLength)` | Indexed `HashStr[1..HashLength]` without checking the actual length (out-of-bounds read for short input). | Return `False` when `Length(HashStr) < HashLength`. |
@@ -52,7 +49,63 @@ All fixes are in `source/Functions.pas` unless noted.
 
 ---
 
-## 3. Files changed
+## Batch 2 — uncommitted follow-up
+
+### 3. New feature — download the bridge list from a URL
+
+Implements feature request [#16](https://github.com/abysshint/tor-control-panel/issues/16).
+
+A new menu item **"Download bridges from a file by link…"** was added to the
+`Get bridges` submenu (`miGetBridges`). It asks for a URL (persisted as
+`[Network] BridgesUrl`), downloads it in a background thread
+(`TBridgeListDownloadThread`, modelled on the existing `TSendHttpThread`), and:
+
+* keeps only lines that are valid bridge lines (`ValidBridge`);
+* compares the result against `[Network] BridgesUrlHash` — **Tor is restarted only
+  when the list actually changed**;
+* applies the list through `SaveBridgesData` (so `settings.ini` and the Tor config
+  are updated) and shows a balloon with the outcome.
+
+The download honours the existing proxy selection (`miCheckIpProxyAuto` /
+`miCheckIpProxySocks` / `miCheckIpProxyHttp`), i.e. it can go direct, through the
+SOCKS port or through the HTTP tunnel port.
+
+New translation IDs: `711`–`717`.
+
+### 4. "MaxCircuitDirtiness" now actually does something
+
+Issue [#38.2](https://github.com/abysshint/tor-control-panel/issues/38) reports that
+*"Change a circuit that exists more than N seconds"* is ineffective.
+
+* `tmUpdateIp` (whose interval already equals `udMaxCircuitDirtiness`) now closes the
+  current exit circuit when it fires — **but only if the circuit has no active
+  streams**, so downloads and other long-lived connections are never interrupted.
+* The rotation is skipped entirely while **Lock current circuit** is active.
+* The timer interval is re-applied when the options are saved, so changing the value
+  in the UI takes effect without restarting Tor.
+* A hint was added to `lbMaxCircuitDirtiness` explaining the real semantics
+  (new translation ID `710`).
+
+### 5. "Change Circuit" works without the built-in proxy
+
+`ChangeCircuit` was gated on `UsedProxyType <> ptNone` (the built-in SOCKS/HTTP
+proxy being enabled). Users who disable that proxy got a button that only blinked
+the cursor and never changed anything. The gate is now simply
+`(ConnectState = 2) and (Circuit <> '')`.
+
+### 6. `ClearRouters` CIDR comparison
+
+In the `IPv4CidrNodes` branch, `Data <> Item.Value` compared the CIDR's new type set
+against the type set of an unrelated `NodesDic` entry (the loop variable of the
+previous loop, undefined when `NodesDic` is empty). It now compares against
+`IPv4Cidrs[i].Value`, so removing a node type from a CIDR list is applied
+consistently.
+
+---
+
+## Files changed
+
+Batch 1:
 
 ```
 source/Changelog.txt    | 13 ++++++++++
@@ -62,10 +115,28 @@ source/Main.pas         | 51 ++++++++++++++++++++++++++++++--
 source/Translations.ini |  2 ++
 ```
 
+Batch 2:
+
+```
+source/Changelog.txt    |  6 ++
+source/Languages.pas    | 10 +++-
+source/Main.pas         | 180 +++++++++++++++++++++++++++++++++++++++++++++---
+source/Translations.ini |  8 ++```
+
 ---
 
-## 4. Suggested next steps (not done here)
+## Not done / needs runtime verification
 
-* Add a Persian (`فارسی`, Locale 1065) section to `Translations.ini`.
-* Add an automated build/lint step (the project currently has no CI).
-* Consider a reproducible-build story for the pre-built binaries.
+* **#38.3 / #42 — favourites list contents lost, "Enable" unchecked, filter mode
+  reverting to "Selected countries".** The cascade is real and reproducible by
+  description, but its root cause could not be pinned down by static reading alone
+  (it requires watching `NodesDic` / `lbFavorites*.Tag` across a live consensus
+  update). It should be reproduced under a debugger before changing
+  `CheckFilterMode` / `CheckFavoritesState`.
+* **#21 — IP-range blacklist.** Largely already available: the "Excluded nodes" list
+  accepts CIDRs and is matched through the `TIPv4RadixTree` engine in `ClassData.pas`.
+* **HTTPS support** depends on the external OpenSSL libraries that ship with the
+  Tor Expert Bundle / Synapse; the new download thread uses the same `THTTPSend`
+  path as the existing IP check, but this must be confirmed in a real build.
+* No CI/build automation exists; a test build with Delphi 11.3 CE + Synapse is the
+  acceptance gate for all of the above.

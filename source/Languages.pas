@@ -541,6 +541,14 @@ begin
     LoadStr('707', 'Исполняемые файлы|*.exe|Все файлы|*.*');
     LoadStr('708', 'Блокировать текущую цепочку');
     LoadStr('709', 'Текущая цепочка заблокирована');
+    LoadStr('710', 'Tor перестаёт использовать цепочку для новых соединений, если она существует дольше этого срока. Активные соединения не прерываются. Цепочка меняется автоматически, только когда она не используется. Чтобы сохранить текущую цепочку, используйте пункт «Блокировать текущую цепочку»');
+    LoadStr('711', 'Загрузить мосты из файла по ссылке...');
+    LoadStr('712', 'Список мостов');
+    LoadStr('713', 'Ссылка на файл со списком мостов:');
+    LoadStr('714', 'Загружено мостов: %d. Список обновлён');
+    LoadStr('715', 'Не удалось загрузить список мостов (HTTP %d)');
+    LoadStr('716', 'Список мостов не изменился');
+    LoadStr('717', 'В загруженном файле не найдено ни одного моста');
 
     TranslateArray(FilterHeader, Load('233'), DEFAULT_HEADER_FILTER);
     TranslateArray(RoutersHeader, Load('320'), DEFAULT_HEADER_ROUTERS);
@@ -612,6 +620,7 @@ begin
 
     Tcp.gbOptions.Caption := Load('410', 'Основные');
     Tcp.lbMaxCircuitDirtiness.Caption := Load('124', 'Менять цепочку существующую более чем');
+    Tcp.lbMaxCircuitDirtiness.Hint := Load('710', 'Tor перестаёт использовать цепочку для новых соединений, если она существует дольше этого срока. Активные соединения не прерываются. Цепочка меняется автоматически, только когда она не используется. Чтобы сохранить текущую цепочку, используйте пункт «Блокировать текущую цепочку»');
     Tcp.lbNewCircuitPeriod.Caption := Load('125', 'Интервал между попытками построить цепочку');
     Tcp.lbCircuitBuildTimeout.Caption := Load('126', 'Макс. время на построение цепочки');
     Tcp.lbMaxClientCircuitsPending.Caption := Load('317', 'Количество ожидающих цепочек клиента');
@@ -1074,6 +1083,7 @@ begin
     Tcp.miChangeCircuit.Caption := TransStr('103');
     Tcp.miLockCircuit.Caption := TransStr('708');
     Tcp.miLockCircuit.Hint := TransStr('709');
+    Tcp.miGetBridgesUrl.Caption := TransStr('711');
     Tcp.miShowStatus.Caption := TransStr('282');
     Tcp.miShowOptions.Caption := TransStr('107');
     Tcp.miShowLog.Caption := TransStr('108');

@@ -128,6 +128,18 @@ type
     procedure Execute; override;
   end;
 
+  TBridgeListDownloadThread = class(TThread)
+  private
+    FUrl, FBody: string;
+    FSuccess: Boolean;
+    FResultCode: Integer;
+    procedure UpdateResult;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(const AUrl: string);
+  end;
+
   TDNSSendThread = class(TThread)
   private
     Data: string;
@@ -623,6 +635,7 @@ type
     miDelimiter35: TMenuItem;
     miGetBridgesSite: TMenuItem;
     miGetBridgesEmail: TMenuItem;
+    miGetBridgesUrl: TMenuItem;
     miDelimiter36: TMenuItem;
     miDestroyExitCircuits: TMenuItem;
     miCircuitsUpdateSpeed: TMenuItem;
@@ -1533,6 +1546,8 @@ type
     procedure sbShowOptionsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure miGetBridgesSiteClick(Sender: TObject);
     procedure miGetBridgesEmailClick(Sender: TObject);
+    procedure miGetBridgesUrlClick(Sender: TObject);
+    procedure HandleBridgeListDownload(Success: Boolean; ResultCode: Integer; const Body: string);
     procedure miDestroyExitCircuitsClick(Sender: TObject);
     procedure miCircuitsUpdateNowClick(Sender: TObject);
     procedure sgStreamsInfoDrawCell(Sender: TObject; ACol, ARow: Integer; Rect: TRect; State: TGridDrawState);
@@ -2096,6 +2111,61 @@ begin
   finally
     Http.Free;
   end;
+end;
+
+constructor TBridgeListDownloadThread.Create(const AUrl: string);
+begin
+  inherited Create(True);
+  FUrl := AUrl;
+  FreeOnTerminate := True;
+  Priority := tpNormal;
+end;
+
+procedure TBridgeListDownloadThread.UpdateResult;
+begin
+  Tcp.HandleBridgeListDownload(FSuccess, FResultCode, FBody);
+end;
+
+procedure TBridgeListDownloadThread.Execute;
+var
+  Http: THTTPSend;
+  UseSocks, SocksEnabled: Boolean;
+begin
+  FSuccess := False;
+  FResultCode := 0;
+  FBody := '';
+  SocksEnabled := UsedProxyType in [ptSocks, ptBoth];
+  if Tcp.miCheckIpProxyAuto.Checked then
+  begin
+    if Circuit = '' then
+      UseSocks := SocksEnabled
+    else
+      UseSocks := LastUserStreamProtocol in [SOCKS4, SOCKS5];
+  end
+  else
+    UseSocks := SocksEnabled and Tcp.miCheckIpProxySocks.Checked;
+  Http := THTTPSend.Create;
+  try
+    if UseSocks then
+    begin
+      Http.Sock.SocksType := ST_Socks5;
+      Http.Sock.SocksIP := GetHost(Tcp.cbxSOCKSHost.Text);
+      Http.Sock.SocksPort := IntToStr(Tcp.udSOCKSPort.Position);
+    end
+    else
+    begin
+      Http.ProxyHost := GetHost(Tcp.cbxHTTPTunnelHost.Text);
+      Http.ProxyPort := IntToStr(Tcp.udHTTPTunnelPort.Position);
+    end;
+    Http.Sock.Timeout := 30000;
+    FSuccess := Http.HTTPMethod('GET', FUrl);
+    FResultCode := Http.ResultCode;
+    if FSuccess then
+      FBody := Http.ResultString;
+  finally
+    Http.Free;
+  end;
+  Synchronize(UpdateResult);
 end;
 
 procedure TScanItemThread.Execute;
@@ -3704,8 +3774,7 @@ begin
                   Tcp.btnChangeCircuit.Enabled := True;
                   Tcp.miChangeCircuit.Enabled := True;
                   Tcp.tmUpdateIp.Interval := Tcp.udMaxCircuitDirtiness.Position * 1000;
-                  if not LockCircuit then
-                    Tcp.tmUpdateIp.Enabled := True;
+                  Tcp.tmUpdateIp.Enabled := True;
                   if Tcp.miSelectExitCircuitWhenItChanges.Checked then
                     SelectExitCircuit := True;
                   Tcp.UpdateTrayHint;
@@ -9995,6 +10064,7 @@ begin
 
     SetSettings('Main', udControlPort, ini, True);
     SetSettings('Main', udMaxCircuitDirtiness, ini, True);
+    tmUpdateIp.Interval := udMaxCircuitDirtiness.Position * 1000;
     SetSettings('Main', udNewCircuitPeriod, ini, True);
     SetSettings('Main', udSocksTimeout, ini, True);
     SetSettings('Main', udCircuitBuildTimeout, ini, True);
@@ -10271,7 +10341,7 @@ begin
     for i := 0 to High(IPv4Cidrs) do
     begin
       Data := IPv4Cidrs[i].Value - ExcludeData;
-      if Data <> Item.Value then
+      if Data <> IPv4Cidrs[i].Value then
         IPv4CidrNodes.AddOrSetCIDR(IPv4Cidrs[i].Cidr, Data);
     end;
   end;
@@ -13463,6 +13533,65 @@ begin
     finally
       ls.Free;
     end;
+  end;
+end;
+
+procedure TTcp.HandleBridgeListDownload(Success: Boolean; ResultCode: Integer; const Body: string);
+var
+  ls, NewList: TStringList;
+  ini: TMemIniFile;
+  i, HashValue, OldHash: Integer;
+begin
+  if Assigned(miGetBridgesUrl) then
+    miGetBridgesUrl.Enabled := True;
+  if not Success then
+  begin
+    ShowBalloon(Format(TransStr('715'), [ResultCode]));
+    Exit;
+  end;
+  NewList := TStringList.Create;
+  ls := TStringList.Create;
+  try
+    ls.Text := Body;
+    for i := 0 to ls.Count - 1 do
+    begin
+      ls[i] := Trim(ls[i]);
+      if ls[i].StartsWith('Bridge ', True) then
+        ls[i] := Copy(ls[i], 8);
+      if ValidBridge(ls[i]) then
+        NewList.Append(ls[i]);
+    end;
+    if NewList.Count = 0 then
+    begin
+      ShowBalloon(TransStr('717'));
+      Exit;
+    end;
+    HashValue := THashBobJenkins.GetHashValue(NewList.Text);
+    ini := TMemIniFile.Create(UserConfigFile, TEncoding.UTF8);
+    try
+      OldHash := GetSettings('Network', 'BridgesUrlHash', -1, ini);
+      if HashValue = OldHash then
+      begin
+        ShowBalloon(TransStr('716'));
+        Exit;
+      end;
+      LastBridgesHash := HashValue;
+      meBridges.SetTextData(NewList.Text);
+      BridgesUpdated := True;
+      SaveBridgesData(ini);
+      SetSettings('Network', 'BridgesUrlHash', HashValue, ini);
+    finally
+      UpdateConfigFile(ini);
+      ini.Free;
+    end;
+    ShowBalloon(Format(TransStr('714'), [NewList.Count]));
+    if ConnectState <> 0 then
+      RestartTor(1)
+    else
+      EnableOptionButtons;
+  finally
+    ls.Free;
+    NewList.Free;
   end;
 end;
 
@@ -17610,7 +17739,7 @@ begin
   end;
   if CheckSplitButton(btnChangeCircuit, DirectClick) then
     Exit;
-  if (UsedProxyType <> ptNone) and (ConnectState = 2) and (Circuit <> '') then
+  if (ConnectState = 2) and (Circuit <> '') then
   begin
     if DirectClick then
       btnChangeCircuit.Enabled := False;
@@ -17683,10 +17812,7 @@ begin
     Exit;
   miLockCircuit.Checked := LockCircuit;
   if LockCircuit then
-  begin
-    tmUpdateIp.Enabled := False;
-    miChangeCircuit.Enabled := False;
-  end
+    miChangeCircuit.Enabled := False
   else if ConnectState = 2 then
   begin
     btnChangeCircuit.Enabled := True;
@@ -17916,6 +18042,32 @@ begin
   else
     IPv6 := '';
   ShellOpen(GetDefaultsValue('BridgesSite', BRIDGES_SITE) + Transport + IPv6);
+end;
+
+procedure TTcp.miGetBridgesUrlClick(Sender: TObject);
+var
+  ini: TMemIniFile;
+  Url: string;
+  DownloadThread: TBridgeListDownloadThread;
+begin
+  if Assigned(miGetBridgesUrl) and not miGetBridgesUrl.Enabled then
+    Exit;
+  ini := TMemIniFile.Create(UserConfigFile, TEncoding.UTF8);
+  try
+    Url := Trim(GetSettings('Network', 'BridgesUrl', '', ini));
+  finally
+    ini.Free;
+  end;
+  Url := Trim(InputBox(TransStr('712'), TransStr('713'), Url));
+  if Url = '' then
+    Exit;
+  if not Url.StartsWith('http://', True) and not Url.StartsWith('https://', True) then
+    Url := 'https://' + Url;
+  SetConfigString('Network', 'BridgesUrl', Url);
+  if Assigned(miGetBridgesUrl) then
+    miGetBridgesUrl.Enabled := False;
+  DownloadThread := TBridgeListDownloadThread.Create(Url);
+  DownloadThread.Start;
 end;
 
 procedure TTcp.miGetBridgesTelegramClick(Sender: TObject);
@@ -20013,6 +20165,10 @@ begin
   miLockCircuit.OnClick := miLockCircuitClick;
   mnChangeCircuit.Items.Add(miLockCircuit);
 
+  miGetBridgesUrl := TMenuItem.Create(Self);
+  miGetBridgesUrl.OnClick := miGetBridgesUrlClick;
+  miGetBridges.Items.Add(miGetBridgesUrl);
+
   CheckFileEncoding(UserConfigFile, UserBackupFile);
   GetTorVersion(True);
 end;
@@ -20529,7 +20685,15 @@ begin
 end;
 
 procedure TTcp.tmUpdateIpTimer(Sender: TObject);
+var
+  CircuitInfo: TCircuitInfo;
 begin
+  if not (LockCircuit or (ConnectState <> 2) or (Circuit = '')) and
+    not (CircuitsDic.TryGetValue(Circuit, CircuitInfo) and (CircuitInfo.Streams > 0)) then
+  begin
+    CloseCircuit(Circuit, False);
+    CheckCircuitExists(Circuit, True);
+  end;
   SendDataThroughProxy;
 end;
 
