@@ -47,12 +47,8 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem --- Optional Synapse search path (see README) ---
-set "EXTRA="
-if exist "%~dp0vendor\synapse" set "EXTRA=/p:DCC_UnitSearchPath=%~dp0vendor\synapse"
-
 echo Building TorControlPanel.dproj ^(%PLATFORM% ^| %CONFIG%^)...
-msbuild "%~dp0source\TorControlPanel.dproj" /t:Build /p:Config=%CONFIG% /p:Platform=%PLATFORM% /v:minimal /nologo %EXTRA%
+msbuild "%~dp0source\TorControlPanel.dproj" /t:Build /p:Config=%CONFIG% /p:Platform=%PLATFORM% /v:minimal /nologo
 if errorlevel 1 (
   echo.
   echo ERROR: build failed. Make sure Ararat Synapse is in the Delphi library path.

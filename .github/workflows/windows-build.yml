@@ -1,0 +1,70 @@
+name: Windows build (self-hosted)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platform'
+        required: true
+        default: 'Win64'
+        type: choice
+        options:
+          - Win32
+          - Win64
+      config:
+        description: 'Configuration'
+        required: true
+        default: 'Release'
+        type: choice
+        options:
+          - Release
+          - Debug
+  push:
+    branches: [main]
+    paths:
+      - 'source/**'
+      - 'build.bat'
+      - 'build.ps1'
+      - '.github/workflows/windows-build.yml'
+
+# This job needs a self-hosted Windows runner that has Delphi 11.3 CE and
+# MSBuild installed. See the README for the local one-command build.
+jobs:
+  build:
+    runs-on: [self-hosted, windows, delphi]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Ararat Synapse
+        run: |
+          $syn = ".\vendor\synapse"
+          if (-not (Test-Path $syn)) {
+            New-Item -ItemType Directory -Force -Path .\vendor | Out-Null
+            Invoke-WebRequest -Uri "https://codeload.github.com/geby/synapse/zip/refs/heads/master" -OutFile .\vendor\synapse.zip
+            Expand-Archive -Path .\vendor\synapse.zip -DestinationPath .\vendor\synapse-tmp -Force
+            $root = (Get-ChildItem .\vendor\synapse-tmp -Directory | Select-Object -First 1).FullName
+            New-Item -ItemType Directory -Force -Path $syn | Out-Null
+            Copy-Item -Path "$root\*" -Destination $syn -Recurse -Force
+          }
+          # Let the Delphi compiler find Synapse without changing the IDE library path.
+          Copy-Item -Path "$syn\*.pas" -Destination .\source\ -Force
+
+      - name: Build
+        run: |
+          $platform = "${{ github.event.inputs.platform }}"
+          if ([string]::IsNullOrWhiteSpace($platform)) { $platform = "Win64" }
+          $config = "${{ github.event.inputs.config }}"
+          if ([string]::IsNullOrWhiteSpace($config)) { $config = "Release" }
+          Write-Host "Building $platform $config"
+          .\build.bat $platform $config
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TorControlPanel-Improved-${{ github.event.inputs.platform || 'Win64' }}-${{ github.event.inputs.config || 'Release' }}
+          path: TorControlPanel-Improved-*.exe
+          if-no-files-found: error
