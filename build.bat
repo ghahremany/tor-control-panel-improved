@@ -13,20 +13,28 @@ if "%PLATFORM%"=="" set "PLATFORM=Win32"
 set "CONFIG=%~2"
 if "%CONFIG%"=="" set "CONFIG=Release"
 
-if /i not "%PLATFORM%"=="Win32" if /i not "%PLATFORM%"=="Win64" (
-  echo ERROR: platform must be Win32 or Win64.
-  exit /b 1
+if /i not "%PLATFORM%"=="Win32" (
+  if /i not "%PLATFORM%"=="Win64" (
+    echo ERROR: platform must be Win32 or Win64.
+    exit /b 1
+  )
 )
-if /i not "%CONFIG%"=="Release" if /i not "%CONFIG%"=="Debug" (
-  echo ERROR: configuration must be Release or Debug.
-  exit /b 1
+if /i not "%CONFIG%"=="Release" (
+  if /i not "%CONFIG%"=="Debug" (
+    echo ERROR: configuration must be Release or Debug.
+    exit /b 1
+  )
 )
 
 rem --- Locate rsvars.bat (Delphi 11.3 CE is Studio 22.0) ---
 set "RSVARS="
 if exist "C:\Program Files (x86)\Embarcadero\Studio\22.0\bin\rsvars.bat" set "RSVARS=C:\Program Files (x86)\Embarcadero\Studio\22.0\bin\rsvars.bat"
-if not defined RSVARS if exist "C:\Program Files (x86)\Embarcadero\Studio\21.0\bin\rsvars.bat" set "RSVARS=C:\Program Files (x86)\Embarcadero\Studio\21.0\bin\rsvars.bat"
-if not defined RSVARS if exist "C:\Program Files (x86)\Embarcadero\Studio\20.0\bin\rsvars.bat" set "RSVARS=C:\Program Files (x86)\Embarcadero\Studio\20.0\bin\rsvars.bat"
+if not defined RSVARS (
+  if exist "C:\Program Files (x86)\Embarcadero\Studio\21.0\bin\rsvars.bat" set "RSVARS=C:\Program Files (x86)\Embarcadero\Studio\21.0\bin\rsvars.bat"
+)
+if not defined RSVARS (
+  if exist "C:\Program Files (x86)\Embarcadero\Studio\20.0\bin\rsvars.bat" set "RSVARS=C:\Program Files (x86)\Embarcadero\Studio\20.0\bin\rsvars.bat"
+)
 if not defined RSVARS (
   echo ERROR: rsvars.bat was not found.
   echo        Install Delphi 11.3 CE, or edit this script and set RSVARS manually.
@@ -54,7 +62,9 @@ if errorlevel 1 (
 rem --- Locate and publish the output ---
 set "EXE="
 if exist "%~dp0source\%PLATFORM%\%CONFIG%\TorControlPanel.exe" set "EXE=%~dp0source\%PLATFORM%\%CONFIG%\TorControlPanel.exe"
-if not defined EXE if exist "%~dp0source\%CONFIG%\TorControlPanel.exe" set "EXE=%~dp0source\%CONFIG%\TorControlPanel.exe"
+if not defined EXE (
+  if exist "%~dp0source\%CONFIG%\TorControlPanel.exe" set "EXE=%~dp0source\%CONFIG%\TorControlPanel.exe"
+)
 if not defined EXE (
   echo ERROR: build reported success but TorControlPanel.exe was not found.
   exit /b 1
