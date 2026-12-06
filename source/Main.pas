@@ -636,6 +636,9 @@ type
     miGetBridgesSite: TMenuItem;
     miGetBridgesEmail: TMenuItem;
     miGetBridgesUrl: TMenuItem;
+    miNetworkOptions: TMenuItem;
+    miIsolateDest: TMenuItem;
+    miAutomapHosts: TMenuItem;
     miDelimiter36: TMenuItem;
     miDestroyExitCircuits: TMenuItem;
     miCircuitsUpdateSpeed: TMenuItem;
@@ -1547,6 +1550,10 @@ type
     procedure miGetBridgesSiteClick(Sender: TObject);
     procedure miGetBridgesEmailClick(Sender: TObject);
     procedure miGetBridgesUrlClick(Sender: TObject);
+    procedure miIsolateDestClick(Sender: TObject);
+    procedure miAutomapHostsClick(Sender: TObject);
+    procedure SaveNetworkOptions(var ini: TMemIniFile);
+    procedure UpdateNetworkOptionsControls;
     procedure HandleBridgeListDownload(Success: Boolean; ResultCode: Integer; const Body: string);
     procedure miDestroyExitCircuitsClick(Sender: TObject);
     procedure miCircuitsUpdateNowClick(Sender: TObject);
@@ -1778,6 +1785,7 @@ var
   ConsensusUpdated, FilterUpdated, RoutersUpdated, ExcludeUpdated, OpenDNSUpdated, LanguageUpdated,
   ReachableAddressesUpdated, BridgesUpdated, BridgesRecalculate, BridgesFileUpdated, BridgesFileNeedSave, BridgesFileIsCompat: Boolean;
   SelectExitCircuit, TotalsNeedSave, LockCircuit: Boolean;
+  IsolateDest, AutomapHosts: Boolean;
   SupportVanguardsLite, SupportBridgesTesting, SupportConflux, SupportCircuitPadding: Boolean;
   FallbackDirsRecalculate, FallbackDirsUpdated, ServerTransportOptionsUpdated: Boolean;
   Scale: Real;
@@ -8369,7 +8377,12 @@ begin
   CheckSimilarPorts;
   ParamStr := StringReplace(PortControl.Name, 'ud', '', [rfIgnoreCase]);
   if EnabledControl.Checked then
-    SetTorConfig(ParamStr, FormatHost(HostControl.Text) + ':' + IntToStr(PortControl.Position))
+  begin
+    Host := FormatHost(HostControl.Text) + ':' + IntToStr(PortControl.Position);
+    if IsolateDest and SameText(ParamStr, 'SOCKSPort') then
+      Host := Host + ' IsolateDestAddr IsolateDestPort';
+    SetTorConfig(ParamStr, Host);
+  end
   else
     DeleteTorConfig([ParamStr]);
   SetSettings('Network', EnabledControl, ini);
@@ -8666,6 +8679,9 @@ begin
     GetSettings('Circuits', miAlwaysShowExitCircuit, ini);
     GetSettings('Circuits', miSelectExitCircuitWhenItChanges, ini);
     LockCircuit := GetSettings('Circuits', 'LockCircuit', False, ini);
+    IsolateDest := GetSettings('Network', 'IsolateDest', False, ini);
+    AutomapHosts := GetSettings('Network', 'AutomapHosts', False, ini);
+    UpdateNetworkOptionsControls;
     GetSettings('Circuits', miShowCircuitsTraffic, ini);
     GetSettings('Circuits', miShowStreamsTraffic, ini);
     GetSettings('Circuits', miShowStreamsInfo, ini);
@@ -8849,6 +8865,7 @@ begin
     miCheckIpProxyType.Items[GetIntDef(GetSettings('Network', 'CheckIpProxyType', 0, ini), 0, 0, 2)].Checked := True;
     SaveProxyPorts(udSOCKSPort, cbxSOCKSHost, cbUseSOCKS, ini, True);
     SaveProxyPorts(udHttpTunnelPort, cbxHttpTunnelHost, cbUseHTTPTunnel, ini, True);
+    SaveNetworkOptions(ini);
     UpdateUsedProxyTypes(ini);
 
     if ini.SectionExists('Transports') then
@@ -10077,6 +10094,7 @@ begin
     UpdateUsedProxyTypes(ini);
     SaveProxyPorts(udSOCKSPort, cbxSOCKSHost, cbUseSOCKS, ini, False);
     SaveProxyPorts(udHttpTunnelPort, cbxHttpTunnelHost, cbUseHTTPTunnel, ini, False);
+    SaveNetworkOptions(ini);
 
     SaveReachableAddresses(ini);
     SaveProxyData(ini);
@@ -18070,6 +18088,51 @@ begin
   DownloadThread.Start;
 end;
 
+procedure TTcp.UpdateNetworkOptionsControls;
+begin
+  if not Assigned(miIsolateDest) then
+    Exit;
+  miIsolateDest.Checked := IsolateDest;
+  miAutomapHosts.Checked := AutomapHosts;
+end;
+
+procedure TTcp.SaveNetworkOptions(var ini: TMemIniFile);
+begin
+  SetSettings('Network', 'IsolateDest', IsolateDest, ini);
+  SetSettings('Network', 'AutomapHosts', AutomapHosts, ini);
+  if AutomapHosts then
+    SetTorConfig('AutomapHostsOnResolve', '1')
+  else
+    DeleteTorConfig(['AutomapHostsOnResolve']);
+end;
+
+procedure TTcp.miIsolateDestClick(Sender: TObject);
+var
+  DataStr: string;
+begin
+  IsolateDest := not IsolateDest;
+  SetConfigBoolean('Network', 'IsolateDest', IsolateDest);
+  if cbUseSOCKS.Checked then
+  begin
+    DataStr := FormatHost(cbxSOCKSHost.Text) + ':' + IntToStr(udSOCKSPort.Position);
+    if IsolateDest then
+      DataStr := DataStr + ' IsolateDestAddr IsolateDestPort';
+    SetTorConfig('SOCKSPort', DataStr);
+  end;
+  UpdateNetworkOptionsControls;
+end;
+
+procedure TTcp.miAutomapHostsClick(Sender: TObject);
+begin
+  AutomapHosts := not AutomapHosts;
+  SetConfigBoolean('Network', 'AutomapHosts', AutomapHosts);
+  if AutomapHosts then
+    SetTorConfig('AutomapHostsOnResolve', '1')
+  else
+    DeleteTorConfig(['AutomapHostsOnResolve']);
+  UpdateNetworkOptionsControls;
+end;
+
 procedure TTcp.miGetBridgesTelegramClick(Sender: TObject);
 var
   Url: string;
@@ -20168,6 +20231,17 @@ begin
   miGetBridgesUrl := TMenuItem.Create(Self);
   miGetBridgesUrl.OnClick := miGetBridgesUrlClick;
   miGetBridges.Items.Add(miGetBridgesUrl);
+
+  miNetworkOptions := TMenuItem.Create(Self);
+  miIsolateDest := TMenuItem.Create(Self);
+  miIsolateDest.AutoCheck := True;
+  miIsolateDest.OnClick := miIsolateDestClick;
+  miNetworkOptions.Add(miIsolateDest);
+  miAutomapHosts := TMenuItem.Create(Self);
+  miAutomapHosts.AutoCheck := True;
+  miAutomapHosts.OnClick := miAutomapHostsClick;
+  miNetworkOptions.Add(miAutomapHosts);
+  mnTray.Items.Insert(mnTray.Items.IndexOf(miDelimiter2), miNetworkOptions);
 
   CheckFileEncoding(UserConfigFile, UserBackupFile);
   GetTorVersion(True);

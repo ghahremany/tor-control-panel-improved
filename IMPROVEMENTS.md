@@ -49,7 +49,7 @@ All in `source/Functions.pas` unless noted.
 
 ---
 
-## Batch 2 — uncommitted follow-up
+## Batch 2 — commit `5605cd8`
 
 ### 3. New feature — download the bridge list from a URL
 
@@ -103,6 +103,73 @@ consistently.
 
 ---
 
+## Batch 3 — commit `1be004e` (Farsi) + network options
+
+### 7. Persian (فارسی) translation
+
+A complete `[فارسی]` section was added to `source/Translations.ini`
+(`Locale=1065`, `UseDefaultCountries=0` + a Persian `[DefaultCountries]` table so
+country names are also translated). It contains all **618** message IDs
+(`100`–`720`), matching the English section key-for-key. The language appears in
+the language selector automatically (`GetLangList` reads every section except
+`DefaultCountries`).
+
+### 8. New network options (from the Tor Project research)
+
+Two opt-in `torrc` options that TCP did not expose, added as a **"Network options"**
+submenu in the tray menu (created at runtime, like `miLockCircuit`):
+
+| Menu item | torrc | Effect |
+|-----------|-------|--------|
+| Isolate streams by destination | `SocksPort … IsolateDestAddr IsolateDestPort` | every destination (host:port) gets its own circuit, so distinct sites cannot be linked through a shared exit circuit |
+| Automap .onion addresses | `AutomapHostsOnResolve 1` | legacy applications that cannot speak SOCKS5h can still reach onion services via the virtual address range |
+
+Both are persisted in `settings.ini` (`[Network] IsolateDest`, `[Network] AutomapHosts`),
+applied on load and on `ApplyOptions`, and written into the generated `torrc`.
+New translation IDs: `718`–`720`.
+
+### 9. Tor Project research — findings and proposals
+
+Web research (Tor Project blog/newsletter, tor daemon changelog, tor manual,
+Tor Browser 16 release notes) produced the following. Items marked **done** are
+already implemented above; the rest are proposals for a future batch.
+
+**Already in TCP:** Conflux (`ConfluxEnabled`/`ConfluxClientUX`), Vanguards
+(`VanguardsLiteEnabled`, `HSLayer2Nodes`/`HSLayer3Nodes`), pluggable transports
+(Snowflake, obfs4, webtunnel, conjure, meek), fallback directories,
+`MaxCircuitDirtiness`, `NewCircuitPeriod`, `CircuitBuildTimeout`, `SocksTimeout`,
+`ConnectionPadding`/`CircuitPadding`, `ReachableAddresses`.
+
+**Relevant Tor Project news (2026):**
+
+* **Tor 0.4.8 is end-of-life** (September 1, 2026); **0.4.9.x is the current
+  stable line**. 0.4.9 drops obsolete directory data, which reduces client
+  bandwidth and speeds up bootstrap. → *Proposal: warn when the bundled
+  `tor.exe` reports a version below 0.4.9, with a link to the download page
+  (TCP already has `CheckFileVersion` and `ShellOpen(DownloadUrl)`).*
+* **Tor Browser 16.0** (Oct 2026): redesigned settings, optional **generic window
+  titles** (`privacy.exposeContentTitleInWindow`) so other programs cannot read
+  the page title, and a rebuilt Connection/Security-level UI. → *Not applicable
+  to TCP (its window title is static), but the "generic title" idea could be
+  reused if the title ever shows the exit IP/country.*
+* **Tor VPN Beta (Android)**: per-app circuit isolation, no logging. → *The
+  per-destination isolation added in batch 3 is the desktop equivalent.*
+* **Arti** (Rust Tor) is progressing toward relay/directory-authority support;
+  **Counter Galois Onion** encryption and **onion-service proof-of-work**
+  (`HiddenServicePoWDefensesEnabled`, prop327) are the notable new mechanisms.
+  → *Proposal: expose `HiddenServicePoWDefensesEnabled` for TCP's onion services.*
+* **Snowflake Volunteer** app and the refreshed Snowflake website aim at
+  censorship circumvention; TCP already ships Snowflake bridges.
+
+**Other `torrc` options TCP does not expose yet (candidates):**
+`ClientUseIPv4` / `ClientUseIPv6` / `ClientPreferIPv6ORPort` / `ClientPreferIPv6DirPort`,
+`AutomapHostsSuffixes`, `VirtualAddrNetworkIPv4`/`IPv6`, `SocksPolicy`,
+`CircuitStreamTimeout`, `CircuitsAvailableTimeout`, `GuardLifetime`,
+`NumEntryGuards`, `NumDirectoryGuards`, `PathsNeededToBuildCircuits`,
+`HiddenServicePoWDefensesEnabled`.
+
+---
+
 ## Files changed
 
 Batch 1:
@@ -122,6 +189,16 @@ source/Changelog.txt    |  6 ++
 source/Languages.pas    | 10 +++-
 source/Main.pas         | 180 +++++++++++++++++++++++++++++++++++++++++++++---
 source/Translations.ini |  8 ++```
+
+Batch 3:
+
+```
+IMPROVEMENTS.md         |  ++++ (this section)
+source/Changelog.txt    |  2 ++
+source/Languages.pas    |  6 ++
+source/Main.pas         |  ~75 ++
+source/Translations.ini |  +6 (fa) +6 (en)
+```
 
 ---
 

@@ -549,6 +549,9 @@ begin
     LoadStr('715', 'Не удалось загрузить список мостов (HTTP %d)');
     LoadStr('716', 'Список мостов не изменился');
     LoadStr('717', 'В загруженном файле не найдено ни одного моста');
+    LoadStr('718', 'Сетевые параметры');
+    LoadStr('719', 'Изолировать потоки по назначению (отдельная цепочка на сайт)');
+    LoadStr('720', 'Автоматически сопоставлять адреса .onion для приложений');
 
     TranslateArray(FilterHeader, Load('233'), DEFAULT_HEADER_FILTER);
     TranslateArray(RoutersHeader, Load('320'), DEFAULT_HEADER_ROUTERS);
@@ -1084,6 +1087,9 @@ begin
     Tcp.miLockCircuit.Caption := TransStr('708');
     Tcp.miLockCircuit.Hint := TransStr('709');
     Tcp.miGetBridgesUrl.Caption := TransStr('711');
+    Tcp.miNetworkOptions.Caption := TransStr('718');
+    Tcp.miIsolateDest.Caption := TransStr('719');
+    Tcp.miAutomapHosts.Caption := TransStr('720');
     Tcp.miShowStatus.Caption := TransStr('282');
     Tcp.miShowOptions.Caption := TransStr('107');
     Tcp.miShowLog.Caption := TransStr('108');
